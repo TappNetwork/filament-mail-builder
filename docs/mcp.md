@@ -23,6 +23,7 @@ Read `mail-builder://schema/block-model` first. It documents:
 - Variable syntax (`{{ name }}`) and defaults
 - Allowed block types and fields
 - Email-safe rules (tables/inline CSS are produced by the renderer; agents should not invent full HTML documents)
+- **Brand theme** keys (colors, fonts, logo, footer) stored in the database with config fallbacks
 
 ## Tools
 
@@ -33,19 +34,32 @@ Read `mail-builder://schema/block-model` first. It documents:
 | `create-template` | Create from `key`, `name`, `subject`, `variables_json`, `blocks_json` |
 | `update-template` | Patch an existing template by `key` |
 | `validate-template` | Validate a draft payload or an existing key without saving |
-| `preview-template` | Render subject + HTML + plain text with `sample_data_json` |
+| `preview-template` | Render subject + HTML + plain text with `sample_data_json` (uses current brand theme) |
+| `get-theme` | Resolved brand theme + stored overrides + config defaults |
+| `update-theme` | Merge (or `replace`) theme keys from `theme_json` into the database |
+| `validate-theme` | Validate a theme payload without saving |
+| `preview-theme` | Render a template with the current theme, or a draft `theme_json` |
 
-JSON fields (`variables_json`, `blocks_json`, `sample_data_json`) are strings containing JSON so tool schemas stay simple across clients.
+JSON fields (`variables_json`, `blocks_json`, `sample_data_json`, `theme_json`) are strings containing JSON so tool schemas stay simple across clients.
+
+## Brand theme
+
+Theme values are **not config-only**. Config under `filament-mail-builder.theme` supplies defaults; MCP / the Filament “Brand theme” page persist overrides in `mail_builder_themes`.
+
+Typical keys: `content_width`, `background_color`, `body_color`, `text_color`, `muted_color`, `link_color`, `button_background`, `button_text`, `font_family`, `font_size`, `logo_url`, `logo_alt`, `logo_width`, `footer_html`.
+
+The renderer prepends `logo_url` (when set) and appends `footer_html` (when set) to every email.
 
 ## Agent workflow that works with Laravel
 
-1. Read the block-model resource.
-2. Draft blocks for the message (heading → text → button → footer is a good default).
-3. Declare every `{{ variable }}` with a default.
-4. Call `validate-template`. Fix errors before saving.
-5. Call `create-template` or `update-template`.
-6. Call `preview-template` with realistic sample data.
-7. The host app sends mail with:
+1. Read the block-model resource (includes theme docs).
+2. Optionally `get-theme` / `update-theme` so colors and logo match the brand.
+3. Draft blocks for the message (heading → text → button → footer is a good default).
+4. Declare every `{{ variable }}` with a default.
+5. Call `validate-template`. Fix errors before saving.
+6. Call `create-template` or `update-template`.
+7. Call `preview-theme` (or `preview-template`) with realistic sample data.
+8. The host app sends mail with:
 
 ```php
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
@@ -55,12 +69,12 @@ MailBuilder::send('auth.welcome', $user->email, [
 ]);
 ```
 
-Laravel fills missing variables from template defaults, escapes HTML values, and attaches both HTML and plain-text parts.
+Laravel fills missing variables from template defaults, escapes HTML values, applies the stored brand theme, and attaches both HTML and plain-text parts.
 
 ## Design tips for agents
 
 - Prefer structured blocks over raw HTML. The renderer owns email-client quirks.
 - Keep text HTML simple (`p`, `strong`, `em`, `a`, `br`, lists).
-- Use absolute `https://` URLs for images and buttons.
-- Put compliance copy in a `footer` block and pass `unsubscribe_url` when sending marketing mail.
+- Use absolute `https://` URLs for images, buttons, and `logo_url`.
+- Put compliance copy in a `footer` block and/or theme `footer_html`; pass `unsubscribe_url` when sending marketing mail.
 - Do not invent workflow, list, or scheduling fields here — those belong in a future sending package that only needs the template `key`.

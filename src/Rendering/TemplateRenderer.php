@@ -3,21 +3,26 @@
 namespace Tapp\FilamentMailBuilder\Rendering;
 
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 
 class TemplateRenderer
 {
     public function __construct(
         protected VariableInterpolator $interpolator = new VariableInterpolator,
-    ) {}
+        protected ?ThemeRepository $themes = null,
+    ) {
+        $this->themes ??= app(ThemeRepository::class);
+    }
 
     /**
      * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>|null  $themeOverride
      * @return array{subject: string, preview_text: string, html: string, text: string}
      */
-    public function render(EmailTemplate $template, array $data = []): array
+    public function render(EmailTemplate $template, array $data = [], ?array $themeOverride = null): array
     {
         $defaults = $template->variableDefaults();
-        $theme = config('filament-mail-builder.theme', []);
+        $theme = $themeOverride ?? $this->themes->resolved();
 
         $subject = $this->interpolator->interpolate(
             (string) $template->subject,
@@ -33,9 +38,11 @@ class TemplateRenderer
             escape: false,
         );
 
+        $brandPrefix = $this->brandLogoHtml($theme);
         $blocksHtml = $this->renderBlocks($template->blocks ?? [], $data, $defaults, $theme);
-        $html = $this->wrapHtml($blocksHtml, $previewText, $theme);
-        $text = $this->renderText($template, $data, $defaults, $previewText);
+        $brandFooter = $this->brandFooterHtml($theme, $data, $defaults);
+        $html = $this->wrapHtml($brandPrefix.$blocksHtml.$brandFooter, $previewText, $theme);
+        $text = $this->renderText($template, $data, $defaults, $previewText, $theme);
 
         return [
             'subject' => $subject,
@@ -43,6 +50,46 @@ class TemplateRenderer
             'html' => $html,
             'text' => $text,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $theme
+     */
+    protected function brandLogoHtml(array $theme): string
+    {
+        $src = trim((string) ($theme['logo_url'] ?? ''));
+
+        if ($src === '') {
+            return '';
+        }
+
+        $alt = e((string) ($theme['logo_alt'] ?? 'Logo'));
+        $width = max(1, (int) ($theme['logo_width'] ?? 160));
+        $img = '<img src="'.e($src).'" alt="'.$alt.'" width="'.$width.'" style="display:block;border:0;outline:none;text-decoration:none;max-width:100%;height:auto;" />';
+
+        return $this->row('<div style="text-align:left;">'.$img.'</div>', $theme, padding: '24px 24px 8px');
+    }
+
+    /**
+     * @param  array<string, mixed>  $theme
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $defaults
+     */
+    protected function brandFooterHtml(array $theme, array $data, array $defaults): string
+    {
+        $footer = trim((string) ($theme['footer_html'] ?? ''));
+
+        if ($footer === '') {
+            return '';
+        }
+
+        $html = $this->interpolator->interpolate($footer, $data, $defaults);
+
+        return $this->row(
+            "<div style=\"font-family:{$theme['font_family']};font-size:12px;line-height:1.5;color:{$theme['muted_color']};text-align:center;\">{$html}</div>",
+            $theme,
+            padding: '16px 24px 24px'
+        );
     }
 
     /**
@@ -278,8 +325,9 @@ HTML;
     /**
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $defaults
+     * @param  array<string, mixed>  $theme
      */
-    protected function renderText(EmailTemplate $template, array $data, array $defaults, string $previewText): string
+    protected function renderText(EmailTemplate $template, array $data, array $defaults, string $previewText, array $theme = []): string
     {
         $lines = [];
 
@@ -288,7 +336,21 @@ HTML;
             $lines[] = '';
         }
 
+        if (filled($theme['logo_url'] ?? null)) {
+            $lines[] = '['.((string) ($theme['logo_alt'] ?? 'Logo')).'] '.$theme['logo_url'];
+            $lines[] = '';
+        }
+
         $this->appendTextBlocks($template->blocks ?? [], $data, $defaults, $lines);
+
+        if (filled($theme['footer_html'] ?? null)) {
+            $lines[] = trim(html_entity_decode(strip_tags($this->interpolator->interpolate(
+                (string) $theme['footer_html'],
+                $data,
+                $defaults,
+                escape: false,
+            )), ENT_QUOTES | ENT_HTML5));
+        }
 
         return trim(implode("\n", $lines));
     }

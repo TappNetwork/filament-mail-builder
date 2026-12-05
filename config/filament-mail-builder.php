@@ -15,6 +15,10 @@ return [
     |--------------------------------------------------------------------------
     | Theme defaults (email-safe)
     |--------------------------------------------------------------------------
+    |
+    | These are fallbacks when no brand theme has been saved to the database.
+    | Agents and the Filament theme page edit the stored theme via MCP / UI.
+    |
     */
     'theme' => [
         'content_width' => 600,
@@ -27,6 +31,10 @@ return [
         'button_text' => '#ffffff',
         'font_family' => "Arial, Helvetica, sans-serif",
         'font_size' => 16,
+        'logo_url' => '',
+        'logo_alt' => '',
+        'logo_width' => 160,
+        'footer_html' => '',
     ],
 
     /*

@@ -110,7 +110,8 @@ class BlockSchema
             '- Keep rich text tags simple: `p`, `strong`, `em`, `a`, `br`, `ul`, `ol`, `li`.',
             '- Avoid scripts, forms, video, position/float CSS, web fonts, and CSS grid/flex as the primary layout.',
             '- Put unsubscribe / company info in a `footer` block; pass `unsubscribe_url` as a variable when sending marketing mail.',
-            '- After drafting, call `validate_template` then `preview_template` before relying on the template.',
+            '- After drafting, call `validate-template` then `preview-template` before relying on the template.',
+            '- Set brand colors / logo / footer with `get-theme`, `validate-theme`, `update-theme`, then `preview-theme`.',
             '',
             '## Block types',
             '',
@@ -139,6 +140,7 @@ class BlockSchema
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
         $lines[] = '```';
         $lines[] = '';
+        $lines[] = ThemeSchema::agentGuideMarkdown();
 
         return implode("\n", $lines);
     }

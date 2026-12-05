@@ -14,11 +14,12 @@ Prior art considered: Notebrains Filament Email Templates (Unlayer DnD + key-bas
 | Drag-and-drop modules / sections | Structured **blocks** (heading, text, button, image, divider, spacer, columns, footer) edited via Filament Builder / MCP JSON — not pixel DnD |
 | Personalization tokens + fallbacks | Declared `variables` with defaults; `{{ name }}` filled at render; missing data uses default; HTML-escaped |
 | HTML + plain-text parts | Renderer produces both from the same blocks |
-| Preview with sample data | Filament preview action + MCP `preview_template` + `sample_data` |
+| Preview with sample data | Filament preview action + MCP `preview_template` / `preview_theme` + sample data |
 | Test send | Filament “Send test” action using Laravel mailer |
 | Duplicate / clone | Filament duplicate action + MCP create from existing payload |
-| Unsubscribe / footer | Built-in `footer` block with company line + optional unsubscribe URL variable |
-| Agent-authored templates | MCP tools (list/read/create/update/validate/preview) + schema resource for the block model |
+| Unsubscribe / footer | Built-in `footer` block + theme `footer_html`; optional `unsubscribe_url` variable |
+| Brand kit / theme settings | Database-stored brand theme (colors, fonts, logo, widths, footer) with config fallbacks; MCP get/update/validate/preview + Filament Brand theme page |
+| Agent-authored templates | MCP tools (list/read/create/update/validate/preview) + theme tools + schema resource for the block model |
 
 ## Deferred (later package or later PR)
 
@@ -26,14 +27,13 @@ Prior art considered: Notebrains Filament Email Templates (Unlayer DnD + key-bas
 | --- | --- |
 | Full visual drag-and-drop canvas | v0 uses structured blocks; a richer DnD UI can sit on the same JSON later |
 | Multi-column responsive stack rules / breakpoint styles | Columns block is simple (equal or weighted); HubSpot-style mobile overrides later |
-| Brand kit / theme presets (logo + global colors applied at create) | Theme defaults live in config; full brand-kit UI later |
 | CRM contact “preview as contact” | Sample data JSON for now; contact-record preview belongs with CRM integration |
 | Marketing subscription types / CAN-SPAM compliance automation | Footer + unsubscribe URL hook only; compliance workflows are out of this package |
 | Saved reusable sections library | Blocks are per-template; shared section library later |
 | A/B subject or content variants | Explicitly marketing-tooling; not needed for transactional/registry mail |
 | Smart content / audience variants | Belongs with future workflows package |
 | Coded HubL/HTML templates | We intentionally avoid free-form HTML as the primary model |
-| Image file manager / CDN hosting | Image block takes a URL; asset hosting is app concern |
+| Image file manager / CDN hosting | Image / logo blocks take URLs; asset hosting is app concern |
 | Social follow modules, video thumbnails | Can add as block types later |
 | Batch vs automated email types, lists, scheduling | Future **workflows / sending** package — do not block it; this package only stores/renders templates |
 
@@ -54,4 +54,5 @@ Prior art considered: Notebrains Filament Email Templates (Unlayer DnD + key-bas
 - Templates are keyed strings (`auth.welcome`) so a future workflow package can reference them without knowing Filament.
 - Sending is a thin Mailable/API (`MailBuilder::send($key, $to, $data)`); orchestration stays outside.
 - Block JSON is the source of truth for UI, MCP, and renderer — any future DnD editor writes the same schema.
+- Brand theme is DB-backed so agents and humans edit one shared kit; config remains deploy-time defaults.
 - Unsubscribe URL is a variable (`unsubscribe_url`) consumers or a future compliance layer can supply.

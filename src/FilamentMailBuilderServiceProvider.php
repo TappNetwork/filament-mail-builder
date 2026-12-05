@@ -8,6 +8,7 @@ use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Tapp\FilamentMailBuilder\Mcp\MailBuilderServer;
 use Tapp\FilamentMailBuilder\Rendering\TemplateRenderer;
+use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 
 class FilamentMailBuilderServiceProvider extends PackageServiceProvider
 {
@@ -19,13 +20,17 @@ class FilamentMailBuilderServiceProvider extends PackageServiceProvider
             ->name(static::$name)
             ->hasConfigFile()
             ->hasViews()
-            ->hasMigration('create_email_templates_table');
+            ->hasMigrations([
+                'create_email_templates_table',
+                'create_mail_builder_themes_table',
+            ]);
     }
 
     public function packageRegistered(): void
     {
         $this->app->singleton(MailBuilder::class);
         $this->app->singleton(TemplateRenderer::class);
+        $this->app->singleton(ThemeRepository::class);
     }
 
     public function packageBooted(): void

@@ -7,6 +7,10 @@ use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\CreateEmail
 use Tapp\FilamentMailBuilder\Mail\TemplateMailable;
 use Tapp\FilamentMailBuilder\Mcp\MailBuilderServer;
 use Tapp\FilamentMailBuilder\Mcp\Tools\CreateTemplateTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\GetThemeTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\PreviewThemeTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\UpdateThemeTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\ValidateThemeTool;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\User;
 
@@ -68,6 +72,47 @@ it('creates templates through mcp and filament then sends filled html and text m
     expect(EmailTemplate::query()->where('key', 'e2e.mcp')->exists())->toBeTrue()
         ->and(EmailTemplate::query()->where('key', 'e2e.filament')->exists())->toBeTrue();
 
+    $theme = [
+        'content_width' => 580,
+        'background_color' => '#eef2ff',
+        'body_color' => '#ffffff',
+        'text_color' => '#111827',
+        'muted_color' => '#6b7280',
+        'link_color' => '#be123c',
+        'button_background' => '#be123c',
+        'button_text' => '#ffffff',
+        'font_family' => 'Georgia, serif',
+        'font_size' => 17,
+        'logo_url' => 'https://cdn.example.com/dehf-logo.png',
+        'logo_alt' => 'DE Health Force',
+        'logo_width' => 160,
+        'footer_html' => '<p>DE Health Force brand footer</p>',
+    ];
+
+    MailBuilderServer::tool(GetThemeTool::class)->assertOk()->assertSee('content_width');
+
+    MailBuilderServer::tool(ValidateThemeTool::class, [
+        'theme_json' => json_encode($theme),
+    ])->assertOk()->assertSee('"valid": true');
+
+    MailBuilderServer::tool(UpdateThemeTool::class, [
+        'theme_json' => json_encode($theme),
+    ])->assertOk()->assertSee('#be123c')->assertSee('dehf-logo.png');
+
+    MailBuilderServer::tool(PreviewThemeTool::class, [
+        'key' => 'e2e.mcp',
+        'sample_data_json' => json_encode([
+            'first_name' => 'Taylor',
+            'company' => 'DE Health Force',
+            'unsubscribe_url' => 'https://example.com/unsub/taylor',
+        ]),
+    ])
+        ->assertOk()
+        ->assertSee('#be123c')
+        ->assertSee('Georgia, serif')
+        ->assertSee('https://cdn.example.com/dehf-logo.png')
+        ->assertSee('DE Health Force brand footer');
+
     $data = [
         'first_name' => 'Taylor',
         'company' => 'DE Health Force',
@@ -88,6 +133,11 @@ it('creates templates through mcp and filament then sends filled html and text m
             ->and($mail->rendered['html'])->toContain('Welcome Taylor')
             ->and($mail->rendered['html'])->toContain('DE Health Force')
             ->and($mail->rendered['html'])->toContain('https://example.com/unsub/taylor')
+            ->and($mail->rendered['html'])->toContain('#be123c')
+            ->and($mail->rendered['html'])->toContain('Georgia, serif')
+            ->and($mail->rendered['html'])->toContain('https://cdn.example.com/dehf-logo.png')
+            ->and($mail->rendered['html'])->toContain('width="580"')
+            ->and($mail->rendered['html'])->toContain('DE Health Force brand footer')
             ->and($mail->rendered['text'])->toContain('Taylor')
             ->and($mail->rendered['text'])->toContain('Open registry');
 
@@ -101,6 +151,7 @@ it('creates templates through mcp and filament then sends filled html and text m
 
         expect($mail->rendered['subject'])->toBe('Filament hello Taylor')
             ->and($mail->rendered['html'])->toContain('Welcome Taylor')
+            ->and($mail->rendered['html'])->toContain('#be123c')
             ->and($mail->rendered['text'])->toContain('DE Health Force');
 
         return true;
