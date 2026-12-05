@@ -1,0 +1,15 @@
+/vendor
+/node_modules
+.phpunit.result.cache
+.phpunit.cache
+.idea
+.vscode
+.DS_Store
+composer.lock
+/build
+/coverage
+*.log
+/docs/screenshots
+/tmp
+/vendor-bin
+auth.json
