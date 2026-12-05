@@ -1,0 +1,34 @@
+<?php
+
+namespace Tapp\FilamentMailBuilder\Mcp;
+
+use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Attributes\Instructions;
+use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Attributes\Version;
+use Tapp\FilamentMailBuilder\Mcp\Resources\BlockModelResource;
+use Tapp\FilamentMailBuilder\Mcp\Tools\CreateTemplateTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\ListTemplatesTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\PreviewTemplateTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\ReadTemplateTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\UpdateTemplateTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\ValidateTemplateTool;
+
+#[Name('Mail Builder')]
+#[Version('0.1.0')]
+#[Instructions('Manage Laravel email templates as structured blocks that render to email-safe HTML. Read the block-model resource before creating templates. Always validate then preview.')]
+class MailBuilderServer extends Server
+{
+    protected array $tools = [
+        ListTemplatesTool::class,
+        ReadTemplateTool::class,
+        CreateTemplateTool::class,
+        UpdateTemplateTool::class,
+        ValidateTemplateTool::class,
+        PreviewTemplateTool::class,
+    ];
+
+    protected array $resources = [
+        BlockModelResource::class,
+    ];
+}
