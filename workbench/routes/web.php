@@ -10,7 +10,7 @@ Route::get('/', function () {
 Route::get('/preview/email/{key}', function (string $key) {
     $rendered = MailBuilder::render($key, [
         'first_name' => 'Alex',
-        'company' => 'DE Health Force',
+        'company' => 'Acme Health',
         'unsubscribe_url' => 'https://example.com/unsubscribe',
     ]);
 

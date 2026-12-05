@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
                 'preview_text' => 'Thanks for joining {{ company }}',
                 'variables' => [
                     ['name' => 'first_name', 'default' => 'friend'],
-                    ['name' => 'company', 'default' => 'DE Health Force'],
+                    ['name' => 'company', 'default' => 'Acme Health'],
                     ['name' => 'unsubscribe_url', 'default' => 'https://example.com/unsubscribe'],
                 ],
                 'blocks' => [

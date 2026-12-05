@@ -53,8 +53,8 @@ it('resolves a relative logo_url against APP_URL', function () {
     ]);
 
     $rendered = app(TemplateRenderer::class)->render($template, [], [
-        'logo_url' => '/images/dhf-logo.png',
-        'logo_alt' => 'Delaware Health Force',
+        'logo_url' => '/images/acme-logo.png',
+        'logo_alt' => 'Acme Health',
         'logo_width' => 160,
         'footer_html' => '',
         'content_width' => 600,
@@ -69,8 +69,8 @@ it('resolves a relative logo_url against APP_URL', function () {
         'font_size' => 16,
     ]);
 
-    expect($rendered['html'])->toContain('src="https://registry.example.test/images/dhf-logo.png"')
-        ->and($rendered['text'])->toContain('https://registry.example.test/images/dhf-logo.png');
+    expect($rendered['html'])->toContain('src="https://registry.example.test/images/acme-logo.png"')
+        ->and($rendered['text'])->toContain('https://registry.example.test/images/acme-logo.png');
 });
 
 it('renders the brand footer exactly once when the template has no footer block', function () {

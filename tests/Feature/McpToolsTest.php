@@ -71,11 +71,11 @@ it('creates reads lists validates and previews templates through mcp tools', fun
         'key' => 'mcp.welcome',
         'sample_data_json' => json_encode([
             'first_name' => 'Sam',
-            'company' => 'Health Force',
+            'company' => 'Acme Health',
         ]),
     ])
         ->assertOk()
         ->assertSee('Welcome Sam')
         ->assertSee('Hello Sam')
-        ->assertSee('Health Force');
+        ->assertSee('Acme Health');
 });

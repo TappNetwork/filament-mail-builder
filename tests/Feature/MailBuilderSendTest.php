@@ -15,14 +15,14 @@ it('sends a mailable from a template key with filled values', function () {
 
     MailBuilder::send('auth.welcome', 'jordan@example.com', [
         'first_name' => 'Jordan',
-        'company' => 'DE Health Force',
+        'company' => 'Acme Health',
     ]);
 
     Mail::assertSent(TemplateMailable::class, function (TemplateMailable $mail) {
         expect($mail->hasTo('jordan@example.com'))->toBeTrue()
             ->and($mail->rendered['subject'])->toBe('Welcome Jordan')
             ->and($mail->rendered['html'])->toContain('Hello Jordan')
-            ->and($mail->rendered['html'])->toContain('DE Health Force')
+            ->and($mail->rendered['html'])->toContain('Acme Health')
             ->and($mail->rendered['text'])->toContain('Jordan');
 
         return true;

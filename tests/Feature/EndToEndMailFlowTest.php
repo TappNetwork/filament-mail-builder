@@ -81,9 +81,9 @@ it('creates templates through mcp and filament then sends filled html and text m
         'font_family' => 'Georgia, serif',
         'font_size' => 17,
         'logo_url' => 'https://cdn.example.com/dehf-logo.png',
-        'logo_alt' => 'DE Health Force',
+        'logo_alt' => 'Acme Health',
         'logo_width' => 160,
-        'footer_html' => '<p>DE Health Force brand footer · <a href="{{ unsubscribe_url }}">Unsubscribe</a></p>',
+        'footer_html' => '<p>Acme Health brand footer · <a href="{{ unsubscribe_url }}">Unsubscribe</a></p>',
     ];
 
     MailBuilderServer::tool(GetThemeTool::class)->assertOk()->assertSee('content_width');
@@ -100,7 +100,7 @@ it('creates templates through mcp and filament then sends filled html and text m
         'key' => 'e2e.mcp',
         'sample_data_json' => json_encode([
             'first_name' => 'Taylor',
-            'company' => 'DE Health Force',
+            'company' => 'Acme Health',
             'unsubscribe_url' => 'https://example.com/unsub/taylor',
         ]),
     ])
@@ -108,11 +108,11 @@ it('creates templates through mcp and filament then sends filled html and text m
         ->assertSee('#be123c')
         ->assertSee('Georgia, serif')
         ->assertSee('https://cdn.example.com/dehf-logo.png')
-        ->assertSee('DE Health Force brand footer');
+        ->assertSee('Acme Health brand footer');
 
     $data = [
         'first_name' => 'Taylor',
-        'company' => 'DE Health Force',
+        'company' => 'Acme Health',
         'unsubscribe_url' => 'https://example.com/unsub/taylor',
     ];
 
@@ -128,14 +128,14 @@ it('creates templates through mcp and filament then sends filled html and text m
 
         expect($mail->rendered['subject'])->toBe('MCP hello Taylor')
             ->and($mail->rendered['html'])->toContain('Welcome Taylor')
-            ->and($mail->rendered['html'])->toContain('DE Health Force')
+            ->and($mail->rendered['html'])->toContain('Acme Health')
             ->and($mail->rendered['html'])->toContain('https://example.com/unsub/taylor')
             ->and($mail->rendered['html'])->toContain('#be123c')
             ->and($mail->rendered['html'])->toContain('Georgia, serif')
             ->and($mail->rendered['html'])->toContain('https://cdn.example.com/dehf-logo.png')
             ->and($mail->rendered['html'])->toContain('width="580"')
-            ->and($mail->rendered['html'])->toContain('DE Health Force brand footer')
-            ->and(substr_count($mail->rendered['html'], 'DE Health Force brand footer'))->toBe(1)
+            ->and($mail->rendered['html'])->toContain('Acme Health brand footer')
+            ->and(substr_count($mail->rendered['html'], 'Acme Health brand footer'))->toBe(1)
             ->and($mail->rendered['text'])->toContain('Taylor')
             ->and($mail->rendered['text'])->toContain('Open registry');
 
@@ -150,7 +150,7 @@ it('creates templates through mcp and filament then sends filled html and text m
         expect($mail->rendered['subject'])->toBe('Filament hello Taylor')
             ->and($mail->rendered['html'])->toContain('Welcome Taylor')
             ->and($mail->rendered['html'])->toContain('#be123c')
-            ->and($mail->rendered['text'])->toContain('DE Health Force');
+            ->and($mail->rendered['text'])->toContain('Acme Health');
 
         return true;
     });
