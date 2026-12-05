@@ -17,7 +17,7 @@ Prior art considered: Notebrains Filament Email Templates (Unlayer DnD + key-bas
 | Preview with sample data | Filament preview action + MCP `preview_template` / `preview_theme` + sample data |
 | Test send | Filament “Send test” action using Laravel mailer |
 | Duplicate / clone | Filament duplicate action + MCP create from existing payload |
-| Unsubscribe / footer | Built-in `footer` block + theme `footer_html`; optional `unsubscribe_url` variable |
+| Unsubscribe / footer | Built-in `footer` block **or** theme `footer_html` (theme footer skipped when a footer block exists); optional `unsubscribe_url` variable |
 | Brand kit / theme settings | Database-stored brand theme (colors, fonts, logo, widths, footer) with config fallbacks; MCP get/update/validate/preview + Filament Brand theme page |
 | Agent-authored templates | MCP tools (list/read/create/update/validate/preview) + theme tools + schema resource for the block model |
 

@@ -23,6 +23,7 @@ it('creates templates through mcp and filament then sends filled html and text m
         'password' => bcrypt('password'),
     ]));
 
+    // No footer block: brand theme footer_html is the single footer (see docs/mcp.md).
     $mcpBlocks = [
         [
             'type' => 'heading',
@@ -35,10 +36,6 @@ it('creates templates through mcp and filament then sends filled html and text m
         [
             'type' => 'button',
             'data' => ['label' => 'Open registry', 'url' => 'https://example.com/app', 'align' => 'left'],
-        ],
-        [
-            'type' => 'footer',
-            'data' => ['html' => '<p><a href="{{ unsubscribe_url }}">Unsubscribe</a></p>', 'align' => 'center'],
         ],
     ];
 
@@ -86,7 +83,7 @@ it('creates templates through mcp and filament then sends filled html and text m
         'logo_url' => 'https://cdn.example.com/dehf-logo.png',
         'logo_alt' => 'DE Health Force',
         'logo_width' => 160,
-        'footer_html' => '<p>DE Health Force brand footer</p>',
+        'footer_html' => '<p>DE Health Force brand footer · <a href="{{ unsubscribe_url }}">Unsubscribe</a></p>',
     ];
 
     MailBuilderServer::tool(GetThemeTool::class)->assertOk()->assertSee('content_width');
@@ -138,6 +135,7 @@ it('creates templates through mcp and filament then sends filled html and text m
             ->and($mail->rendered['html'])->toContain('https://cdn.example.com/dehf-logo.png')
             ->and($mail->rendered['html'])->toContain('width="580"')
             ->and($mail->rendered['html'])->toContain('DE Health Force brand footer')
+            ->and(substr_count($mail->rendered['html'], 'DE Health Force brand footer'))->toBe(1)
             ->and($mail->rendered['text'])->toContain('Taylor')
             ->and($mail->rendered['text'])->toContain('Open registry');
 

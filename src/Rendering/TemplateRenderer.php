@@ -38,11 +38,14 @@ class TemplateRenderer
             escape: false,
         );
 
+        $blocks = is_array($template->blocks) ? $template->blocks : [];
+        $hasFooterBlock = $this->blocksContainFooter($blocks);
+
         $brandPrefix = $this->brandLogoHtml($theme);
-        $blocksHtml = $this->renderBlocks($template->blocks ?? [], $data, $defaults, $theme);
-        $brandFooter = $this->brandFooterHtml($theme, $data, $defaults);
+        $blocksHtml = $this->renderBlocks($blocks, $data, $defaults, $theme);
+        $brandFooter = $hasFooterBlock ? '' : $this->brandFooterHtml($theme, $data, $defaults);
         $html = $this->wrapHtml($brandPrefix.$blocksHtml.$brandFooter, $previewText, $theme);
-        $text = $this->renderText($template, $data, $defaults, $previewText, $theme);
+        $text = $this->renderText($template, $data, $defaults, $previewText, $theme, $hasFooterBlock);
 
         return [
             'subject' => $subject,
@@ -53,11 +56,62 @@ class TemplateRenderer
     }
 
     /**
+     * @param  list<array<string, mixed>>  $blocks
+     */
+    protected function blocksContainFooter(array $blocks): bool
+    {
+        foreach ($blocks as $block) {
+            if (! is_array($block) || empty($block['type'])) {
+                continue;
+            }
+
+            if ((string) $block['type'] === 'footer') {
+                return true;
+            }
+
+            if ((string) $block['type'] === 'columns') {
+                $payload = is_array($block['data'] ?? null) ? $block['data'] : [];
+                $nested = [
+                    ...(is_array($payload['left'] ?? null) ? $payload['left'] : []),
+                    ...(is_array($payload['right'] ?? null) ? $payload['right'] : []),
+                ];
+
+                if ($this->blocksContainFooter($nested)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Email clients cannot load relative / app-local paths. Absolute http(s)
+     * URLs pass through; anything else is resolved against APP_URL.
+     */
+    protected function absoluteAssetUrl(string $src): string
+    {
+        $src = trim($src);
+
+        if ($src === '') {
+            return '';
+        }
+
+        if (preg_match('#^https?://#i', $src) === 1) {
+            return $src;
+        }
+
+        $base = rtrim((string) config('app.url'), '/');
+
+        return $base.'/'.ltrim($src, '/');
+    }
+
+    /**
      * @param  array<string, mixed>  $theme
      */
     protected function brandLogoHtml(array $theme): string
     {
-        $src = trim((string) ($theme['logo_url'] ?? ''));
+        $src = $this->absoluteAssetUrl((string) ($theme['logo_url'] ?? ''));
 
         if ($src === '') {
             return '';
@@ -327,7 +381,7 @@ HTML;
      * @param  array<string, mixed>  $defaults
      * @param  array<string, mixed>  $theme
      */
-    protected function renderText(EmailTemplate $template, array $data, array $defaults, string $previewText, array $theme = []): string
+    protected function renderText(EmailTemplate $template, array $data, array $defaults, string $previewText, array $theme = [], bool $hasFooterBlock = false): string
     {
         $lines = [];
 
@@ -336,14 +390,16 @@ HTML;
             $lines[] = '';
         }
 
-        if (filled($theme['logo_url'] ?? null)) {
-            $lines[] = '['.((string) ($theme['logo_alt'] ?? 'Logo')).'] '.$theme['logo_url'];
+        $logoUrl = $this->absoluteAssetUrl((string) ($theme['logo_url'] ?? ''));
+
+        if ($logoUrl !== '') {
+            $lines[] = '['.((string) ($theme['logo_alt'] ?? 'Logo')).'] '.$logoUrl;
             $lines[] = '';
         }
 
         $this->appendTextBlocks($template->blocks ?? [], $data, $defaults, $lines);
 
-        if (filled($theme['footer_html'] ?? null)) {
+        if (! $hasFooterBlock && filled($theme['footer_html'] ?? null)) {
             $lines[] = trim(html_entity_decode(strip_tags($this->interpolator->interpolate(
                 (string) $theme['footer_html'],
                 $data,

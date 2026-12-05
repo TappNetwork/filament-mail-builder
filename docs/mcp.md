@@ -48,7 +48,9 @@ Theme values are **not config-only**. Config under `filament-mail-builder.theme`
 
 Typical keys: `content_width`, `background_color`, `body_color`, `text_color`, `muted_color`, `link_color`, `button_background`, `button_text`, `font_family`, `font_size`, `logo_url`, `logo_alt`, `logo_width`, `footer_html`.
 
-The renderer prepends `logo_url` (when set) and appends `footer_html` (when set) to every email.
+The renderer prepends `logo_url` (when set). Relative `logo_url` values (for example `/images/logo.png`) are resolved against `APP_URL` at render time — email clients cannot load app-local or relative paths, so prefer an absolute `https://` URL in production.
+
+**Footer once:** brand `footer_html` is appended **only when the template has no `footer` block**. If a template includes a `footer` block, that block is the sole footer and theme `footer_html` is skipped. Prefer theme footer for shared brand/compliance copy across templates, or a per-template footer block — not both, or agents will see unexpected missing theme footers.
 
 ## Agent workflow that works with Laravel
 
@@ -75,6 +77,6 @@ Laravel fills missing variables from template defaults, escapes HTML values, app
 
 - Prefer structured blocks over raw HTML. The renderer owns email-client quirks.
 - Keep text HTML simple (`p`, `strong`, `em`, `a`, `br`, lists).
-- Use absolute `https://` URLs for images, buttons, and `logo_url`.
-- Put compliance copy in a `footer` block and/or theme `footer_html`; pass `unsubscribe_url` when sending marketing mail.
+- Use absolute `https://` URLs for images, buttons, and `logo_url` (relative logo paths work via `APP_URL`, but absolute is safer for real inboxes).
+- Put compliance copy in **either** a template `footer` block **or** theme `footer_html` (not both — theme footer is skipped when a footer block exists). Pass `unsubscribe_url` when sending marketing mail.
 - Do not invent workflow, list, or scheduling fields here — those belong in a future sending package that only needs the template `key`.
