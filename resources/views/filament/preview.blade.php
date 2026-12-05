@@ -14,23 +14,39 @@
 
             try {
                 const doc = frame.contentDocument || frame.contentWindow?.document;
-                if (! doc) {
+                if (! doc?.body) {
                     return;
                 }
 
                 const height = Math.max(
-                    doc.body?.scrollHeight ?? 0,
+                    doc.body.scrollHeight ?? 0,
                     doc.documentElement?.scrollHeight ?? 0,
-                    320,
+                    480,
                 );
 
-                frame.style.height = `${height}px`;
+                frame.style.height = `${height + 16}px`;
             } catch (e) {
-                frame.style.height = '480px';
+                frame.style.height = '560px';
             }
         },
+        boot() {
+            const frame = this.$refs.frame;
+            if (! frame) {
+                return;
+            }
+
+            const onLoad = () => {
+                this.resize();
+                requestAnimationFrame(() => this.resize());
+                setTimeout(() => this.resize(), 50);
+                setTimeout(() => this.resize(), 200);
+            };
+
+            frame.addEventListener('load', onLoad);
+            frame.srcdoc = this.html;
+        },
     }"
-    x-init="$nextTick(() => { $refs.frame.srcdoc = html; })"
+    x-init="$nextTick(() => boot())"
 >
     <section style="width:100%;border:1px solid #e4e4e7;border-radius:0.75rem;background:#ffffff;overflow:hidden;">
         <header style="padding:0.75rem 1rem;border-bottom:1px solid #e4e4e7;background:#fafafa;">
@@ -61,8 +77,7 @@
                 x-ref="frame"
                 title="Email HTML preview"
                 loading="eager"
-                @load="resize()"
-                style="display:block;width:100%;min-width:100%;max-width:100%;min-height:320px;height:480px;border:1px solid #d4d4d8;border-radius:0.5rem;background:#ffffff;box-sizing:border-box;"
+                style="display:block;width:100%;min-width:100%;max-width:100%;min-height:480px;height:560px;border:1px solid #d4d4d8;border-radius:0.5rem;background:#ffffff;box-sizing:border-box;"
             ></iframe>
         </div>
     </section>
