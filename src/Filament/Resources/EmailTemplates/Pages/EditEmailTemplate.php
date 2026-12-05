@@ -8,6 +8,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Enums\Width;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Mail;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
@@ -24,7 +25,7 @@ class EditEmailTemplate extends EditRecord
      */
     public array $previewSampleData = [];
 
-    public function mount(int | string $record): void
+    public function mount(int|string $record): void
     {
         parent::mount($record);
 
@@ -38,11 +39,13 @@ class EditEmailTemplate extends EditRecord
                 ->label('Preview')
                 ->icon('heroicon-o-eye')
                 ->modalHeading(fn (): string => 'Preview: '.$this->getRecord()->name)
+                ->modalWidth(Width::FiveExtraLarge)
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
                 ->form([
                     Textarea::make('sample_data_json')
                         ->label('Sample data (JSON object)')
+                        ->helperText('Edit and blur to refresh the preview below.')
                         ->rows(5)
                         ->live(onBlur: true)
                         ->afterStateUpdated(function (?string $state): void {
@@ -56,7 +59,8 @@ class EditEmailTemplate extends EditRecord
                             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
                         )),
                 ])
-                ->modalContent(fn (): View => $this->previewView()),
+                // Form (sample data) renders first; preview sections follow underneath.
+                ->modalContentFooter(fn (): View => $this->previewView()),
             Action::make('sendTest')
                 ->label('Send test')
                 ->icon('heroicon-o-paper-airplane')
