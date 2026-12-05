@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main, 'cursor/**']
+    branches: ['*.x', 'cursor/**']
   pull_request:
 
 jobs:
