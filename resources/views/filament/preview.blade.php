@@ -1,27 +1,27 @@
-<div class="space-y-4">
+<div style="display:flex;flex-direction:column;gap:1rem;">
     <div>
-        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Subject</p>
-        <p class="text-base text-gray-950 dark:text-white">{{ $subject }}</p>
+        <p style="margin:0 0 0.25rem;font-size:0.875rem;font-weight:500;color:#71717a;">Subject</p>
+        <p style="margin:0;font-size:1rem;color:#18181b;">{{ $subject }}</p>
     </div>
 
     @if ($previewText)
         <div>
-            <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Preview text</p>
-            <p class="text-sm text-gray-700 dark:text-gray-200">{{ $previewText }}</p>
+            <p style="margin:0 0 0.25rem;font-size:0.875rem;font-weight:500;color:#71717a;">Preview text</p>
+            <p style="margin:0;font-size:0.875rem;color:#3f3f46;">{{ $previewText }}</p>
         </div>
     @endif
 
     <div>
-        <p class="mb-2 text-sm font-medium text-gray-500 dark:text-gray-400">HTML</p>
+        <p style="margin:0 0 0.5rem;font-size:0.875rem;font-weight:500;color:#71717a;">HTML</p>
         <iframe
             title="Email HTML preview"
-            class="h-[480px] w-full rounded-lg border border-gray-200 bg-white dark:border-gray-700"
+            style="display:block;width:100%;height:480px;border:1px solid #e4e4e7;border-radius:0.5rem;background:#ffffff;"
             srcdoc="{{ $html }}"
         ></iframe>
     </div>
 
     <div>
-        <p class="mb-2 text-sm font-medium text-gray-500 dark:text-gray-400">Plain text</p>
-        <pre class="overflow-auto rounded-lg bg-gray-50 p-3 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ $text }}</pre>
+        <p style="margin:0 0 0.5rem;font-size:0.875rem;font-weight:500;color:#71717a;">Plain text</p>
+        <pre style="margin:0;overflow:auto;border-radius:0.5rem;background:#fafafa;padding:0.75rem;font-size:0.75rem;color:#27272a;white-space:pre-wrap;">{{ $text }}</pre>
     </div>
 </div>
