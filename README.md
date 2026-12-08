@@ -1,8 +1,6 @@
 # Filament Mail Builder
 
-Open-source Laravel + Filament package for building email templates as **structured blocks** that render to email-safe HTML (tables + inline CSS) and plain text. Includes a Filament resource, a developer send API, and Laravel MCP tools so agents can design templates safely.
-
-> First consumer target: Laravel apps on Filament 5. Workflows / sending orchestration are intentionally out of scope (future package).
+A Laravel and Filament package for transactional email templates that agents design over MCP. An agent writes a full HTML email with the user, previews it as a PNG, and saves it as a draft. A version reaches recipients only when someone publishes it with the content hash of the preview they approved.
 
 ## Requirements
 
@@ -10,19 +8,15 @@ Open-source Laravel + Filament package for building email templates as **structu
 - Laravel ^12 or ^13
 - Filament ^5
 - `laravel/mcp` ^1
+- For PNG previews: Cloudflare Browser Rendering credentials, or `spatie/browsershot` with Node and Chrome
 
 ## Installation
 
 ```bash
 composer require tapp/filament-mail-builder
 php artisan vendor:publish --tag="filament-mail-builder-migrations"
-php artisan migrate
-```
-
-Optional config:
-
-```bash
 php artisan vendor:publish --tag="filament-mail-builder-config"
+php artisan migrate
 ```
 
 Register the plugin on a Filament panel:
@@ -32,9 +26,25 @@ use Tapp\FilamentMailBuilder\FilamentMailBuilderPlugin;
 
 public function panel(Panel $panel): Panel
 {
-    return $panel
-        ->plugin(FilamentMailBuilderPlugin::make());
+    return $panel->plugin(FilamentMailBuilderPlugin::make());
 }
+```
+
+## Register the emails your app sends
+
+Agents can only design keys listed in `config/filament-mail-builder.php`, and only use the variables each key lists. The sample values fill previews.
+
+```php
+'templates' => [
+    'auth.welcome' => [
+        'name' => 'Welcome email',
+        'description' => 'Sent when an account is created.',
+        'variables' => [
+            'first_name' => ['description' => 'Recipient first name', 'sample' => 'Alex'],
+            'action_url' => ['description' => 'Link to the account', 'sample' => 'https://example.com/app'],
+        ],
+    ],
+],
 ```
 
 ## Send mail from a template key
@@ -42,33 +52,45 @@ public function panel(Panel $panel): Panel
 ```php
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
 
-MailBuilder::send('auth.welcome', $user->email, [
-    'first_name' => $user->first_name,
-    'company' => config('app.name'),
-]);
+if (MailBuilder::isPublished('auth.welcome')) {
+    MailBuilder::send('auth.welcome', $user->email, [
+        'first_name' => $user->first_name,
+        'action_url' => route('account'),
+    ]);
+}
 ```
 
-Missing variables fall back to the template defaults. HTML values are escaped. Both HTML and plain-text parts are produced.
+Sending reads only the published version. Variable values are HTML-escaped, and a plain-text part is generated from the HTML. `MailBuilder::mailable($key, $data)` returns the mailable instead.
 
-You can also build a mailable:
+## Versions and publishing
 
-```php
-Mail::to($user)->send(MailBuilder::mailable('auth.welcome', [
-    'first_name' => $user->first_name,
-]));
-```
+- Every save creates an immutable draft version with a `content_hash` (sha256 of the subject and HTML). Saving identical content returns the existing version.
+- Publishing takes a version number and the hash the user approved, and fails if they differ.
+- Publishing an older version rolls back.
+- The Filament resource lists templates and versions, previews them, and publishes or rolls back. It has no HTML editor.
+
+## Lint
+
+Saves are rejected for markup that email clients drop or that is unsafe: scripts, iframes, forms, embeds, `<link>`, event handler attributes, `javascript:` and `data:` URLs, `http://` images, `@import`, documents over 100 KB, variables the key does not list, and a missing required footer. The required footer is the `footer_html` on the Brand theme page. Layout problems such as missing table layout or image `alt` text come back as warnings.
+
+## PNG previews
+
+The driver choice copies the Filament LMS certificate PDFs:
+
+1. `FILAMENT_MAIL_BUILDER_PREVIEW_DRIVER` (`cloudflare`, `browsershot` or `none`) always wins.
+2. Otherwise `cloudflare` when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_BROWSER_RENDERING_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) are set. The token needs the Browser Rendering Edit permission.
+3. Otherwise `browsershot` when `spatie/browsershot` is installed.
+4. Otherwise no image. Previews still return the HTML, the hash and a signed preview URL.
+
+Only sample-data renders are sent to Cloudflare or cached for preview URLs.
 
 ## MCP
 
-See [docs/mcp.md](docs/mcp.md). Local server handle defaults to `mail-builder`:
+See [docs/mcp.md](docs/mcp.md). The local server handle defaults to `mail-builder`:
 
 ```bash
 php artisan mcp:start mail-builder
 ```
-
-## HubSpot parity
-
-See [docs/hubspot-parity.md](docs/hubspot-parity.md) for what v0 covers vs deferred / out of scope.
 
 ## Testing
 

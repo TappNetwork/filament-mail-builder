@@ -1,82 +1,33 @@
-# MCP tools for Filament Mail Builder
+# MCP tools
 
-Agents design email templates through Laravel MCP. The package registers a local STDIO server named `mail-builder` (configurable). Start it from a Laravel app with:
-
-```bash
-php artisan mcp:start mail-builder
-```
-
-Or register a web server in the host app if you prefer HTTP:
+Agents design emails through five Laravel MCP tools. The package registers a local STDIO server named `mail-builder`. For remote agents, register a web route in the app behind token auth:
 
 ```php
 use Laravel\Mcp\Facades\Mcp;
 use Tapp\FilamentMailBuilder\Mcp\MailBuilderServer;
 
-Mcp::web('/mcp/mail-builder', MailBuilderServer::class);
+Mcp::web('/mcp/mail-builder', MailBuilderServer::class)
+    ->middleware(['auth:sanctum', 'throttle:mcp']);
 ```
 
-## Resource: block model
+## Workflow
 
-Read `mail-builder://schema/block-model` first. It documents:
-
-- Template fields (`key`, `name`, `subject`, `preview_text`, `variables`, `blocks`)
-- Variable syntax (`{{ name }}`) and defaults
-- Allowed block types and fields
-- Email-safe rules (tables/inline CSS are produced by the renderer; agents should not invent full HTML documents)
-- **Brand theme** keys (colors, fonts, logo, footer) stored in the database with config fallbacks
+1. `get-guide-tool` returns the rules, a starter skeleton, the theme, the required footer and the template keys.
+2. The agent drafts HTML and calls `preview-template-tool` with unsaved `subject` and `html`, and shows the user the PNG.
+3. `save-template-tool` stores a draft version and returns its `version` and `content_hash`.
+4. `preview-template-tool` with `version` renders what was saved. The user approves that PNG.
+5. `publish-template-tool` with that `version` and `content_hash` makes it live.
 
 ## Tools
 
-| Tool | Purpose |
-| --- | --- |
-| `list-templates` | List keys / names / subjects; optional `search` |
-| `read-template` | Full template JSON by `key` |
-| `create-template` | Create from `key`, `name`, `subject`, `variables_json`, `blocks_json` |
-| `update-template` | Patch an existing template by `key` |
-| `validate-template` | Validate a draft payload or an existing key without saving |
-| `preview-template` | Render subject + HTML + plain text with `sample_data_json` (uses current brand theme) |
-| `get-theme` | Resolved brand theme + stored overrides + config defaults |
-| `update-theme` | Merge (or `replace`) theme keys from `theme_json` into the database |
-| `validate-theme` | Validate a theme payload without saving |
-| `preview-theme` | Render a template with the current theme, or a draft `theme_json` |
+| Tool | Inputs | Returns |
+| --- | --- | --- |
+| `get-guide-tool` | `key` (optional) | Markdown rules and skeleton, plus `theme`, `required_footer_html`, and `templates` (key, name, description, variables with sample values, published and latest version with hash) |
+| `get-template-tool` | `key`, `version` (optional, newest by default) | `version`, `status`, `content_hash`, `subject`, `html`, `note`, `history` |
+| `save-template-tool` | `key`, `subject`, `html`, `note` (optional) | `version`, `content_hash`, `status` (`draft` unless identical to the published version), `created`, `warnings`. Lint errors return a tool error and save nothing |
+| `preview-template-tool` | `key`, and `version` or unsaved `subject` plus `html`; `sample_data_json` and `width` (320 to 1200, default 600) optional | A PNG image part, plus `content_hash`, rendered `subject`, `html` and `text`, `preview_url` (signed, 30 minutes), `lint` errors and warnings, and `image` (`attached` or why not) |
+| `publish-template-tool` | `key`, `version`, `content_hash` | `version`, `content_hash`, `status: published`, `published_at`. A hash mismatch returns a tool error |
 
-JSON fields (`variables_json`, `blocks_json`, `sample_data_json`, `theme_json`) are strings containing JSON so tool schemas stay simple across clients.
+## Abilities
 
-## Brand theme
-
-Theme values are **not config-only**. Config under `filament-mail-builder.theme` supplies defaults; MCP / the Filament “Brand theme” page persist overrides in `mail_builder_themes`.
-
-Typical keys: `content_width`, `background_color`, `body_color`, `text_color`, `muted_color`, `link_color`, `button_background`, `button_text`, `font_family`, `font_size`, `logo_url`, `logo_alt`, `logo_width`, `footer_html`.
-
-The renderer prepends `logo_url` (when set). Relative `logo_url` values (for example `/images/logo.png`) are resolved against `APP_URL` at render time — email clients cannot load app-local or relative paths, so prefer an absolute `https://` URL in production.
-
-**Footer once:** brand `footer_html` is appended **only when the template has no `footer` block**. If a template includes a `footer` block, that block is the sole footer and theme `footer_html` is skipped. Prefer theme footer for shared brand/compliance copy across templates, or a per-template footer block — not both, or agents will see unexpected missing theme footers.
-
-## Agent workflow that works with Laravel
-
-1. Read the block-model resource (includes theme docs).
-2. Optionally `get-theme` / `update-theme` so colors and logo match the brand.
-3. Draft blocks for the message (heading → text → button → footer is a good default).
-4. Declare every `{{ variable }}` with a default.
-5. Call `validate-template`. Fix errors before saving.
-6. Call `create-template` or `update-template`.
-7. Call `preview-theme` (or `preview-template`) with realistic sample data.
-8. The host app sends mail with:
-
-```php
-use Tapp\FilamentMailBuilder\Facades\MailBuilder;
-
-MailBuilder::send('auth.welcome', $user->email, [
-    'first_name' => $user->first_name,
-]);
-```
-
-Laravel fills missing variables from template defaults, escapes HTML values, applies the stored brand theme, and attaches both HTML and plain-text parts.
-
-## Design tips for agents
-
-- Prefer structured blocks over raw HTML. The renderer owns email-client quirks.
-- Keep text HTML simple (`p`, `strong`, `em`, `a`, `br`, lists).
-- Use absolute `https://` URLs for images, buttons, and `logo_url` (relative logo paths work via `APP_URL`, but absolute is safer for real inboxes).
-- Put compliance copy in **either** a template `footer` block **or** theme `footer_html` (not both — theme footer is skipped when a footer block exists). Pass `unsubscribe_url` when sending marketing mail.
-- Do not invent workflow, list, or scheduling fields here — those belong in a future sending package that only needs the template `key`.
+Each tool is its own token ability, named after the tool. Give a design agent a token without `publish-template-tool`, and nothing it does can change a sent email. The publish tool also checks the ability itself when the request uses a Sanctum token (`filament-mail-builder.mcp.publish_ability`, set to `null` to turn the check off).
