@@ -3,6 +3,7 @@
 namespace Tapp\FilamentMailBuilder\Templates;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Tapp\FilamentMailBuilder\Linting\HtmlLinter;
@@ -17,6 +18,8 @@ use Tapp\FilamentMailBuilder\Rendering\ContentHash;
  */
 class TemplateVersions
 {
+    protected const SAVE_ATTEMPTS = 5;
+
     public function __construct(
         protected TemplateRegistry $registry,
         protected HtmlLinter $linter,
@@ -39,26 +42,43 @@ class TemplateVersions
 
         $hash = ContentHash::of($subject, $html);
 
-        return DB::transaction(function () use ($definition, $subject, $html, $hash, $note, $createdById, $lint): SavedVersion {
-            $template = EmailTemplate::query()->firstOrCreate(['key' => $definition->key], ['name' => $definition->name]);
-
-            $existing = $this->versionsOf($template)->where('content_hash', $hash)->first();
-
-            if ($existing) {
-                return new SavedVersion($existing, created: false, warnings: $lint->warnings);
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->store($definition, $subject, $html, $hash, $note, $createdById, $lint->warnings);
+            } catch (UniqueConstraintViolationException $exception) {
+                if ($attempt >= self::SAVE_ATTEMPTS) {
+                    throw $exception;
+                }
             }
+        }
+    }
 
-            $version = $template->versions()->create([
-                'number' => (int) $this->versionsOf($template)->max('number') + 1,
-                'subject' => $subject,
-                'html' => $html,
-                'content_hash' => $hash,
-                'note' => $note,
-                'created_by_id' => $createdById,
-            ]);
+    /**
+     * One insert, no wrapping transaction, so a lost race on the version number or template key fails cleanly and
+     * save() can read the new maximum and try again.
+     *
+     * @param  list<string>  $warnings
+     */
+    protected function store(TemplateDefinition $definition, string $subject, string $html, string $hash, ?string $note, ?int $createdById, array $warnings): SavedVersion
+    {
+        $template = EmailTemplate::query()->firstOrCreate(['key' => $definition->key], ['name' => $definition->name]);
 
-            return new SavedVersion($version, created: true, warnings: $lint->warnings);
-        });
+        $existing = $this->versionsOf($template)->where('content_hash', $hash)->first();
+
+        if ($existing) {
+            return new SavedVersion($existing, created: false, warnings: $warnings);
+        }
+
+        $version = $template->versions()->create([
+            'number' => (int) $this->versionsOf($template)->max('number') + 1,
+            'subject' => $subject,
+            'html' => $html,
+            'content_hash' => $hash,
+            'note' => $note,
+            'created_by_id' => $createdById,
+        ]);
+
+        return new SavedVersion($version, created: true, warnings: $warnings);
     }
 
     /**
@@ -69,9 +89,11 @@ class TemplateVersions
         $version = $this->find($key, $number)
             ?? throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
 
-        if (! hash_equals($version->content_hash, strtolower(trim($expectedHash)))) {
+        $actualHash = ContentHash::of($version->subject, $version->html);
+
+        if (! hash_equals($actualHash, strtolower(trim($expectedHash)))) {
             throw new InvalidArgumentException(
-                "Version {$number} of [{$key}] has content_hash {$version->content_hash}, not {$expectedHash}. Preview it again and publish the hash that was approved."
+                "Version {$number} of [{$key}] has content_hash {$actualHash}, not {$expectedHash}. Preview it again and publish the hash that was approved."
             );
         }
 

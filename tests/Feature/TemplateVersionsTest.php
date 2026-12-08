@@ -1,8 +1,10 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
 use Tapp\FilamentMailBuilder\Linting\LintFailed;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
 it('saves a draft that recipients do not get', function () {
@@ -64,4 +66,46 @@ it('publishes the approved version and rolls back to an older one', function () 
     $versions->publish('auth.welcome', 1, strtoupper($v1->content_hash));
     expect(MailBuilder::published('auth.welcome')->number)->toBe(1)
         ->and($v1->fresh()->published_at)->not->toBeNull();
+});
+
+it('refuses to publish content that no longer matches its stored hash', function () {
+    $versions = app(TemplateVersions::class);
+    $version = $versions->save('auth.welcome', 'Welcome', welcomeHtml())->version;
+
+    DB::table('email_template_versions')->where('id', $version->id)->update(['html' => str_replace('Open your account', 'Steal your account', welcomeHtml())]);
+
+    expect(fn () => $versions->publish('auth.welcome', 1, $version->content_hash))
+        ->toThrow(InvalidArgumentException::class, 'Preview it again');
+
+    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse();
+});
+
+it('retries when a concurrent save takes the next version number', function () {
+    $versions = app(TemplateVersions::class);
+    $versions->save('auth.welcome', 'First', welcomeHtml());
+    $templateId = EmailTemplate::query()->where('key', 'auth.welcome')->value('id');
+    $raced = false;
+
+    EmailTemplateVersion::creating(function () use (&$raced, $templateId): void {
+        if ($raced) {
+            return;
+        }
+
+        $raced = true;
+        DB::table('email_template_versions')->insert([
+            'email_template_id' => $templateId,
+            'number' => 2,
+            'subject' => 'Competing save',
+            'html' => '<p>competing</p>',
+            'content_hash' => str_repeat('a', 64),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    });
+
+    $saved = $versions->save('auth.welcome', 'Second', welcomeHtml());
+
+    expect($saved->created)->toBeTrue()
+        ->and($saved->version->number)->toBe(3)
+        ->and(EmailTemplateVersion::query()->count())->toBe(3);
 });

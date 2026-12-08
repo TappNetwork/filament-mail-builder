@@ -35,3 +35,20 @@ it('refuses to send a template with no published version', function () {
 
     MailBuilder::mailable('auth.welcome');
 })->throws(InvalidArgumentException::class, 'has no published version');
+
+it('puts the subject on the wire as written, without html escaping', function () {
+    $versions = app(TemplateVersions::class);
+    $live = $versions->save('auth.welcome', 'Q&A with {{ company }} <team>', welcomeHtml())->version;
+    $versions->publish('auth.welcome', $live->number, $live->content_hash);
+
+    MailBuilder::send('auth.welcome', 'jordan@example.com', [
+        'first_name' => 'Jordan',
+        'company' => 'R&D',
+        'action_url' => 'https://example.com/app',
+    ]);
+
+    $message = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+
+    expect($message->getSubject())->toBe('Q&A with R&D <team>')
+        ->and($message->getHtmlBody())->toContain('Hello Jordan');
+});
