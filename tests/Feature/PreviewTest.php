@@ -5,6 +5,8 @@ use Illuminate\Support\Facades\Http;
 use Tapp\FilamentMailBuilder\Preview\PreviewLinks;
 use Tapp\FilamentMailBuilder\Preview\PreviewScreenshots;
 use Tapp\FilamentMailBuilder\Preview\PreviewUnavailable;
+use Tapp\FilamentMailBuilder\Preview\TemplatePreviewer;
+use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 
 function setCloudflareCredentials(): void
 {
@@ -19,7 +21,7 @@ it('uses cloudflare when its credentials are set and posts the html to the scree
     $png = app(PreviewScreenshots::class)->png('<html><body>Hi</body></html>', 375);
 
     expect($png)->toBe(fakePng());
-    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.cloudflare.com/client/v4/accounts/acct-123/browser-rendering/screenshot'
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.cloudflare.com/client/v4/accounts/acct-123/browser-run/screenshot'
         && $request->hasHeader('Authorization', 'Bearer test-token')
         && $request['html'] === '<html><body>Hi</body></html>'
         && $request['viewport']['width'] === 375
@@ -50,7 +52,7 @@ it('turns a cloudflare error into an unavailable preview', function () {
     Http::fake(['api.cloudflare.com/*' => Http::response(['success' => false], 403)]);
 
     app(PreviewScreenshots::class)->png('<html></html>');
-})->throws(PreviewUnavailable::class, 'Cloudflare Browser Rendering failed');
+})->throws(PreviewUnavailable::class, 'Cloudflare Browser Run failed');
 
 it('serves a preview at a signed url with a script-blocking policy', function () {
     $url = app(PreviewLinks::class)->create('<html><body>Preview body</body></html>');
@@ -70,4 +72,18 @@ it('expires preview urls', function () {
     $this->travel(31)->minutes();
 
     $this->get($url)->assertForbidden();
+});
+
+it('shares a signed link only for the key\'s own sample data', function () {
+    $definition = app(TemplateRegistry::class)->get('auth.welcome');
+    $previewer = app(TemplatePreviewer::class);
+
+    $own = $previewer->preview($definition, 'Hi', welcomeHtml(), withImage: false);
+    $withOverrides = $previewer->preview($definition, 'Hi', welcomeHtml(), ['first_name' => 'Real Person Name'], withImage: false);
+
+    expect($own->url)->not->toBeNull()
+        ->and($withOverrides->url)->toBeNull()
+        ->and($withOverrides->rendered->html)->toContain('Real Person Name');
+
+    $this->get($own->url)->assertOk()->assertDontSee('Real Person Name');
 });

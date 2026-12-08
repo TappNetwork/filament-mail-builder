@@ -63,7 +63,9 @@
         </header>
         <div style="padding:1rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;">
             <code style="font-size:0.8125rem;color:#27272a;word-break:break-all;">{{ $contentHash }}</code>
-            <a href="{{ $url }}" target="_blank" rel="noopener" style="font-size:0.875rem;font-weight:600;color:#1d4ed8;">Open in a new tab</a>
+            @if ($url)
+                <a href="{{ $url }}" target="_blank" rel="noopener" style="font-size:0.875rem;font-weight:600;color:#1d4ed8;">Open in a new tab</a>
+            @endif
         </div>
     </section>
 
@@ -75,6 +77,7 @@
             <iframe
                 x-ref="frame"
                 title="Email HTML preview"
+                sandbox="allow-same-origin"
                 loading="eager"
                 style="display:block;width:100%;min-width:100%;max-width:100%;min-height:480px;height:560px;border:1px solid #d4d4d8;border-radius:0.5rem;background:#ffffff;box-sizing:border-box;"
             ></iframe>

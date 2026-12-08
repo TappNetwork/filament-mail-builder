@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 
 /**
  * Short-lived signed links to rendered previews, so a person or a browser-equipped agent sees the exact HTML.
- * Only previews rendered with sample data are stored.
+ * Only previews rendered with the key's own sample values are stored. Callers must not pass real data.
  */
 class PreviewLinks
 {

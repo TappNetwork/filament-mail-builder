@@ -20,7 +20,7 @@ class TemplatePreviewer
     ) {}
 
     /**
-     * @param  array<string, mixed>  $sampleData  overrides for the key's sample values
+     * @param  array<string, mixed>  $sampleData  overrides for the key's sample values. A preview with overrides gets no signed link, so real data never sits in the cache.
      */
     public function preview(
         TemplateDefinition $definition,
@@ -48,7 +48,7 @@ class TemplatePreviewer
         return new TemplatePreview(
             rendered: $rendered,
             contentHash: ContentHash::of($subject, $html),
-            url: $this->links->create($rendered->html),
+            url: $sampleData === [] ? $this->links->create($rendered->html) : null,
             lint: $this->linter->lint($definition, $subject, $html),
             png: $png,
             imageUnavailableReason: $reason,

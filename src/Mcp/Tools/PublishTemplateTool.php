@@ -18,11 +18,16 @@ class PublishTemplateTool extends Tool
 {
     public function handle(Request $request, TemplateVersions $versions): Response|ResponseFactory
     {
-        $ability = config('filament-mail-builder.mcp.publish_ability', 'publish-template-tool');
+        $ability = (string) config('filament-mail-builder.mcp.publish_ability', 'mail-builder:publish');
         $user = $request->user();
+        $token = $user !== null && method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
 
-        if (is_string($ability) && $ability !== '' && $user !== null && method_exists($user, 'currentAccessToken')
-            && $user->currentAccessToken() !== null && method_exists($user, 'tokenCan') && ! $user->tokenCan($ability)) {
+        if ($token === null) {
+            return Response::error("Publishing needs a Sanctum token that carries the {$ability} ability.");
+        }
+
+        // Not tokenCan(): a wildcard token must not publish by accident.
+        if (! in_array($ability, (array) ($token->abilities ?? []), true)) {
             return Response::error("This token cannot publish. It needs the {$ability} ability.");
         }
 

@@ -1,6 +1,7 @@
 <?php
 
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
@@ -17,6 +18,8 @@ beforeEach(function () {
         'email' => 'admin@example.com',
         'password' => bcrypt('password'),
     ]));
+
+    Gate::define('publishEmailTemplate', fn (User $user): bool => $user->email === 'admin@example.com');
 
     $versions = app(TemplateVersions::class);
     $this->v1 = $versions->save('auth.welcome', 'Welcome v1', welcomeHtml())->version;
@@ -56,4 +59,37 @@ it('publishes a version and rolls back to an older one from the admin', function
         ->callAction(TestAction::make('publish')->table($this->v1));
 
     expect(MailBuilder::published('auth.welcome')->number)->toBe(1);
+});
+
+it('keeps publishing behind the publishEmailTemplate gate', function () {
+    $this->actingAs(User::query()->create(['name' => 'Editor', 'email' => 'editor@example.com', 'password' => bcrypt('password')]));
+    $manager = Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class]);
+
+    $manager->assertActionHidden(TestAction::make('publish')->table($this->v2))
+        ->call('mountAction', 'publish', [], ['table' => true, 'recordKey' => $this->v2->getKey()])
+        ->call('callMountedAction');
+
+    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse();
+});
+
+it('denies publishing when the app defines no gate', function () {
+    config()->set('filament-mail-builder.authorization.publish', 'undefinedAbility');
+    $manager = Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class]);
+
+    $manager->assertActionHidden(TestAction::make('publish')->table($this->v2));
+
+    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse();
+});
+
+it('sandboxes the preview iframe so email scripts cannot run in the admin', function () {
+    $html = view('filament-mail-builder::filament.preview', [
+        'subject' => 'Hi',
+        'html' => '<html><body><script>alert(1)</script></body></html>',
+        'text' => 'Hi',
+        'contentHash' => str_repeat('a', 64),
+        'url' => null,
+    ])->render();
+
+    expect($html)->toContain('sandbox="allow-same-origin"')
+        ->and($html)->not->toContain('allow-scripts');
 });

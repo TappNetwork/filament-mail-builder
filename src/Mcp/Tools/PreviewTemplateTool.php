@@ -15,7 +15,7 @@ use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
 #[IsReadOnly]
-#[Description('Render a saved version, or unsaved subject and HTML, with sample data. Returns a PNG of the email, the rendered HTML and plain text, the content_hash to publish, lint results, and a signed preview_url. Show the PNG to the user before publishing.')]
+#[Description('Render a saved version, or unsaved subject and HTML, with sample data. Returns a PNG of the email, the rendered HTML and plain text, the content_hash to publish, lint results, and a signed preview_url (omitted when sample_data_json is set, so real data is never stored). Show the PNG to the user before publishing.')]
 class PreviewTemplateTool extends Tool
 {
     public function handle(Request $request, TemplateRegistry $registry, TemplateVersions $versions, TemplatePreviewer $previewer): Response|ResponseFactory

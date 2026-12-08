@@ -7,7 +7,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Cloudflare Browser Rendering. A plain HTTPS call, so it works on hosts that cannot run Chrome, such as Laravel Cloud.
+ * Cloudflare Browser Run (formerly Browser Rendering). A plain HTTPS call, so it works on hosts that cannot run Chrome, such as Laravel Cloud.
  */
 final class CloudflareScreenshotDriver implements ScreenshotDriver
 {
@@ -23,7 +23,7 @@ final class CloudflareScreenshotDriver implements ScreenshotDriver
         }
 
         $endpoint = sprintf(
-            'https://api.cloudflare.com/client/v4/accounts/%s/browser-rendering/screenshot',
+            'https://api.cloudflare.com/client/v4/accounts/%s/browser-run/screenshot',
             $credentials->accountId
         );
 
@@ -50,13 +50,13 @@ final class CloudflareScreenshotDriver implements ScreenshotDriver
                 ])
                 ->throw();
         } catch (RequestException|ConnectionException $exception) {
-            throw new PreviewUnavailable('Cloudflare Browser Rendering failed to capture the preview: '.$exception->getMessage(), previous: $exception);
+            throw new PreviewUnavailable('Cloudflare Browser Run failed to capture the preview: '.$exception->getMessage(), previous: $exception);
         }
 
         $body = $response->body();
 
         if (! str_starts_with($body, "\x89PNG")) {
-            throw new PreviewUnavailable('Cloudflare Browser Rendering did not return a PNG.');
+            throw new PreviewUnavailable('Cloudflare Browser Run did not return a PNG.');
         }
 
         return $body;

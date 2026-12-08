@@ -8,7 +8,7 @@ A Laravel and Filament package for transactional email templates that agents des
 - Laravel ^12 or ^13
 - Filament ^5
 - `laravel/mcp` ^1
-- For PNG previews: Cloudflare Browser Rendering credentials, or `spatie/browsershot` with Node and Chrome
+- For PNG previews: Cloudflare Browser Run credentials, or `spatie/browsershot` with Node and Chrome
 
 ## Installation
 
@@ -68,21 +68,28 @@ Sending reads only the published version. Variable values are HTML-escaped, and 
 - Publishing takes a version number and the hash the user approved, and fails if they differ.
 - Publishing an older version rolls back.
 - The Filament resource lists templates and versions, previews them, and publishes or rolls back. It has no HTML editor.
+- The publish and roll back actions check the `publishEmailTemplate` gate (`filament-mail-builder.authorization.publish`) with the template as the argument. Without a gate by that name nobody can publish from the admin, so define one:
+
+```php
+Gate::define('publishEmailTemplate', fn (User $user): bool => $user->isAdmin());
+```
+
+- `publish-template-tool` needs a Sanctum token with the `mail-builder:publish` ability (`filament-mail-builder.mcp.publish_ability`). A wildcard token, a session user, or a token with only the tool-name ability is refused.
 
 ## Lint
 
-Saves are rejected for markup that email clients drop or that is unsafe: scripts, iframes, forms, embeds, `<link>`, event handler attributes, `javascript:` and `data:` URLs, `http://` images, `@import`, documents over 100 KB, variables the key does not list, and a missing required footer. The required footer is the `footer_html` on the Brand theme page. Layout problems such as missing table layout or image `alt` text come back as warnings.
+Saves are rejected for markup that email clients drop or that is unsafe: scripts, iframes, forms, embeds, `<link>`, event handler attributes, URLs whose scheme is not https, http, mailto or tel (tabs, newlines and entities inside the scheme are stripped before the check), `http://` images, variables in unquoted attributes, `style` attributes or `<style>` blocks, `@import`, documents over 100 KB, variables the key does not list, and a missing required footer. The required footer is the `footer_html` on the Brand theme page. Layout problems such as missing table layout or image `alt` text come back as warnings.
 
 ## PNG previews
 
 The driver choice copies the Filament LMS certificate PDFs:
 
 1. `FILAMENT_MAIL_BUILDER_PREVIEW_DRIVER` (`cloudflare`, `browsershot` or `none`) always wins.
-2. Otherwise `cloudflare` when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_BROWSER_RENDERING_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) are set. The token needs the Browser Rendering Edit permission.
+2. Otherwise `cloudflare` when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_BROWSER_RENDERING_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) are set. The token needs the `Browser Run - Edit` permission (the older docs call it Browser Rendering). The driver posts to `/accounts/{id}/browser-run/screenshot`.
 3. Otherwise `browsershot` when `spatie/browsershot` is installed.
 4. Otherwise no image. Previews still return the HTML, the hash and a signed preview URL.
 
-Only sample-data renders are sent to Cloudflare or cached for preview URLs.
+Previews use the key's sample values. `sample_data_json` overrides are rendered into the PNG, so they reach the screenshot driver (Cloudflare when configured). Use made-up values, not real recipient data. A preview with overrides gets no signed `preview_url`, so overrides are never cached.
 
 ## MCP
 

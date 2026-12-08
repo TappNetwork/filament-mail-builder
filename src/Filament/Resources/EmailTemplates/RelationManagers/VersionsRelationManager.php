@@ -9,6 +9,7 @@ use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
 use Tapp\FilamentMailBuilder\Preview\TemplatePreviewer;
@@ -70,6 +71,7 @@ class VersionsRelationManager extends RelationManager
                     ->label(fn (EmailTemplateVersion $record): string => $this->isOlderThanLive($record) ? 'Roll back to this' : 'Publish')
                     ->icon('heroicon-o-rocket-launch')
                     ->color('primary')
+                    ->authorize(fn (): bool => Gate::allows((string) config('filament-mail-builder.authorization.publish', 'publishEmailTemplate'), $this->owner()))
                     ->hidden(fn (EmailTemplateVersion $record): bool => $this->isLive($record))
                     ->requiresConfirmation()
                     ->modalDescription(fn (EmailTemplateVersion $record): string => "Recipients will get v{$record->number} from now on.")
