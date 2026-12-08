@@ -24,7 +24,8 @@ To check later that the live email is still the approved one, compare `content_h
 - Not a full document: the HTML needs `<html>` and `<body>`.
 - `<script>`, `<iframe>`, `<form>` and inputs, `<object>`, `<embed>`, `<video>`, `<audio>`, `<svg>`, `<link>`, `<base>`, `<meta http-equiv="refresh">`.
 - Event handler attributes such as `onclick`.
-- `javascript:`, `vbscript:` or `data:` URLs, and `http://` image or asset URLs. Use `https://`.
+- URLs whose scheme is not https, http, mailto or tel (`javascript:`, `vbscript:`, `data:`, `file:`), though anchors and relative paths are fine, and `http://` image or asset URLs. Use `https://`.
+- Variables in unquoted attributes, `style` attributes or `<style>` blocks. Use them in text and in quoted `href`, `src` or `alt` values only.
 - CSS `@import` or `expression()`. Web fonts via `<link>` are not loaded by most clients.
 - HTML larger than the size limit (100 KB by default). Gmail clips larger messages.
 - An empty subject, or a missing required footer (see `required_footer_html`). The footer's text must appear in the email; the markup around it is up to you.

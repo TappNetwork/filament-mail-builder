@@ -4,6 +4,7 @@ namespace Tapp\FilamentMailBuilder\Linting;
 
 use DOMDocument;
 use DOMElement;
+use Tapp\FilamentMailBuilder\Rendering\UrlPolicy;
 use Tapp\FilamentMailBuilder\Rendering\VariableInterpolator;
 use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 use Tapp\FilamentMailBuilder\Templates\TemplateDefinition;
@@ -20,8 +21,6 @@ class HtmlLinter
         'script', 'iframe', 'frame', 'frameset', 'form', 'input', 'button', 'select', 'textarea',
         'object', 'embed', 'applet', 'video', 'audio', 'link', 'base', 'svg',
     ];
-
-    public const URL_ATTRIBUTES = ['href', 'src', 'background', 'action', 'poster'];
 
     public function __construct(
         protected VariableInterpolator $interpolator = new VariableInterpolator,
@@ -66,6 +65,13 @@ class HtmlLinter
             $errors[] = 'CSS expression() is not allowed.';
         }
 
+        if ($this->hasVariableOutsideQuotedValue($html)) {
+            $errors[] = 'A variable sits in an unquoted attribute or inside a tag. Put it in a quoted value, like href="{{ action_url }}".';
+        }
+
+        $this->lintUrls($html, $errors, $warnings);
+        $this->lintEventHandlers($html, $errors);
+
         $document = $this->parse($html);
 
         foreach ($document->getElementsByTagName('*') as $element) {
@@ -98,12 +104,35 @@ class HtmlLinter
      * @param  list<string>  $errors
      * @param  list<string>  $warnings
      */
+    protected function lintUrls(string $html, array &$errors, array &$warnings): void
+    {
+        foreach (UrlPolicy::attributes($html) as ['name' => $name, 'value' => $value]) {
+            $scheme = UrlPolicy::scheme($value);
+
+            if (! UrlPolicy::allows($value)) {
+                $errors[] = "{$name} uses a {$scheme}: URL, which is not allowed. Use https, http, mailto or tel links, #anchors or relative paths.";
+            } elseif ($name !== 'href' && $scheme === 'http') {
+                $errors[] = "Insecure {$name} {$value}. Use https so clients load it.";
+            } elseif ($name === 'href' && $scheme === 'http') {
+                $warnings[] = "Link {$value} uses http. Prefer https.";
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $errors
+     * @param  list<string>  $warnings
+     */
     protected function lintElement(DOMElement $element, array &$errors, array &$warnings): void
     {
         $tag = strtolower($element->tagName);
 
         if (in_array($tag, self::FORBIDDEN_ELEMENTS, true)) {
             $errors[] = "<{$tag}> is not allowed in email HTML.";
+        }
+
+        if ($tag === 'style' && preg_match(VariableInterpolator::PATTERN, $element->textContent) === 1) {
+            $errors[] = 'Variables are not allowed in <style> blocks. Escaping stops HTML injection, not CSS injection.';
         }
 
         if ($tag === 'meta' && strtolower($element->getAttribute('http-equiv')) === 'refresh') {
@@ -120,17 +149,10 @@ class HtmlLinter
                 continue;
             }
 
-            if (! in_array($name, self::URL_ATTRIBUTES, true)) {
-                continue;
+            if ($name === 'style' && preg_match(VariableInterpolator::PATTERN, $value) === 1) {
+                $errors[] = 'Variables are not allowed in a style attribute. Escaping stops HTML injection, not CSS injection.';
             }
 
-            if (preg_match('/^\s*(javascript|vbscript|data):/i', $value, $scheme) === 1) {
-                $errors[] = "{$name} uses a {$scheme[1]}: URL, which is not allowed. Use https URLs.";
-            } elseif ($name !== 'href' && preg_match('#^http://#i', $value) === 1) {
-                $errors[] = "Insecure {$name} {$value}. Use https so clients load it.";
-            } elseif ($name === 'href' && preg_match('#^http://#i', $value) === 1) {
-                $warnings[] = "Link {$value} uses http. Prefer https.";
-            }
         }
 
         if ($tag === 'img') {
@@ -140,6 +162,46 @@ class HtmlLinter
 
             if (! $element->hasAttribute('width')) {
                 $warnings[] = 'Give every <img> a width attribute; Outlook ignores CSS widths.';
+            }
+        }
+    }
+
+    /**
+     * Tags as written in the source, with each quoted attribute value removed. What is left is tag names,
+     * attribute names and unquoted values, which is where this parser and a browser can disagree.
+     *
+     * @return list<string>
+     */
+    protected function unquotedTagText(string $html): array
+    {
+        preg_match_all('/<[a-zA-Z][^\s>\/]*(?:"[^"]*"|\'[^\']*\'|[^>"\'])*+>/', $html, $tags);
+
+        return array_map(fn (string $tag): string => (string) preg_replace('/"[^"]*"|\'[^\']*\'/', '', $tag), $tags[0]);
+    }
+
+    /**
+     * Escaping protects text and quoted attribute values only. A variable in an unquoted attribute or in a
+     * tag's attribute position could add attributes of its own.
+     */
+    protected function hasVariableOutsideQuotedValue(string $html): bool
+    {
+        foreach ($this->unquotedTagText($html) as $tag) {
+            if (preg_match(VariableInterpolator::PATTERN, $tag) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<string>  $errors
+     */
+    protected function lintEventHandlers(string $html, array &$errors): void
+    {
+        foreach ($this->unquotedTagText($html) as $tag) {
+            if (preg_match('/(?<![\w-])(on[a-z]+)\s*=/i', $tag, $handler) === 1) {
+                $errors[] = 'Event handler attribute '.strtolower($handler[1]).' is not allowed.';
             }
         }
     }

@@ -17,12 +17,25 @@ class HtmlRenderer
      */
     public function render(string $subject, string $html, array $data): RenderedEmail
     {
-        $html = $this->interpolator->interpolate($html, $data, escape: true);
+        $html = $this->neutralizeUrls($this->interpolator->interpolate($html, $data, escape: true));
 
         return new RenderedEmail(
             subject: $this->interpolator->interpolate($subject, $data, escape: false),
             html: $html,
             text: $this->plainText($html),
+        );
+    }
+
+    /**
+     * A variable inside href or src can still change the scheme, and escaping does not stop that.
+     * Disallowed schemes become a harmless anchor.
+     */
+    protected function neutralizeUrls(string $html): string
+    {
+        return (string) preg_replace_callback(
+            UrlPolicy::ATTRIBUTE_PATTERN,
+            fn (array $matches): string => UrlPolicy::allows(UrlPolicy::decode(UrlPolicy::rawValue($matches))) ? $matches[0] : $matches[1].'"#"',
+            $html
         );
     }
 

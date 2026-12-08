@@ -37,6 +37,22 @@ it('rejects email-unsafe markup', function (string $markup, string $error) {
     'data url image' => ['<img src="data:image/png;base64,AAAA" alt="x" width="1">', 'data: URL'],
     'insecure image' => ['<img src="http://example.com/a.png" alt="x" width="1">', 'Insecure src'],
     'css import' => ['<style>@import url(https://example.com/a.css);</style>', '@import'],
+    'entity-split javascript url' => ['<a href="java&#x09;script:alert(1)">x</a>', 'javascript: URL'],
+    'newline-split javascript url' => ['<a href="java&#10;script:alert(1)">x</a>', 'javascript: URL'],
+    'control character before scheme' => ['<a href="&#x01;javascript:alert(1)">x</a>', 'javascript: URL'],
+    'named entity tab' => ['<a href="java&Tab;script:alert(1)">x</a>', 'javascript: URL'],
+    'named entity newline' => ['<a href="java&NewLine;script:alert(1)">x</a>', 'javascript: URL'],
+    'named entity colon' => ['<a href="javascript&colon;alert(1)">x</a>', 'javascript: URL'],
+    'numeric entity letter' => ['<a href="&#106;avascript:alert(1)">x</a>', 'javascript: URL'],
+    'numeric entity without semicolon' => ['<a href="java&#x09script:alert(1)">x</a>', 'javascript: URL'],
+    'unquoted url' => ['<a href=javascript:alert(1)>x</a>', 'javascript: URL'],
+    'single quoted url' => ["<a href='javascript:alert(1)'>x</a>", 'javascript: URL'],
+    'no space between attributes' => ['<a class="b"href="javascript:alert(1)">x</a>', 'javascript: URL'],
+    'slash instead of space' => ['<a/href="javascript:alert(1)">x</a>', 'javascript: URL'],
+    'slash before event handler' => ['<img src="https://example.com/a.png" alt="x" width="1"/onerror=alert(1)>', 'Event handler attribute onerror'],
+    'mixed case vbscript' => ['<a href="VbScRiPt:msgbox(1)">x</a>', 'vbscript: URL'],
+    'file url' => ['<a href="file:///etc/passwd">x</a>', 'file: URL'],
+    'ftp url' => ['<a href="ftp://example.com/a">x</a>', 'ftp: URL'],
     'undeclared variable' => ['<p>{{ coupon_code }}</p>', 'Variable {{ coupon_code }} is not sent by the app'],
 ]);
 
@@ -80,4 +96,29 @@ it('warns about markup that renders badly but still passes', function () {
         ->toContain('width attribute')
         ->toContain('<title>')
         ->toContain('float');
+});
+
+it('allows https, http, mailto, tel, anchor and relative links', function (string $href) {
+    $result = lintWelcome(withBody('<a href="'.$href.'">x</a>'));
+
+    expect($result->errors)->toBe([]);
+})->with(['https://example.com/a', 'http://example.com/a', 'mailto:help@example.com', 'tel:+13025550100', '#top', '/account', 'account/settings', '{{ action_url }}']);
+
+it('rejects variables where escaping does not protect the attribute', function (string $markup, string $error) {
+    $result = lintWelcome(withBody($markup));
+
+    expect($result->passes())->toBeFalse()
+        ->and(implode("\n", $result->errors))->toContain($error);
+})->with([
+    'unquoted attribute' => ['<a href={{ action_url }}>x</a>', 'unquoted attribute'],
+    'unquoted attribute with other attributes' => ['<a class=btn href=https://x.com/?q={{ company }}>x</a>', 'unquoted attribute'],
+    'attribute name position' => ['<p {{ company }}>x</p>', 'unquoted attribute'],
+    'style attribute' => ['<p style="color:{{ company }}">x</p>', 'style attribute'],
+    'style element' => ['<style>p{color:{{ company }}}</style>', '<style>'],
+]);
+
+it('allows variables in quoted url attributes, alt text and text', function () {
+    $result = lintWelcome(withBody('<img src="https://example.com/a.png" alt="{{ company }}" width="10"><a href=\'{{ action_url }}\'>{{ first_name }}</a>'));
+
+    expect($result->errors)->toBe([]);
 });
