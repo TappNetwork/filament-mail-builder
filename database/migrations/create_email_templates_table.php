@@ -12,10 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('key')->unique();
             $table->string('name');
-            $table->string('subject');
-            $table->string('preview_text')->nullable();
-            $table->json('blocks')->nullable();
-            $table->json('variables')->nullable();
+            $table->unsignedBigInteger('published_version_id')->nullable()->index();
             $table->timestamps();
         });
     }

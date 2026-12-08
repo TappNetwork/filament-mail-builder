@@ -3,12 +3,12 @@
 namespace Workbench\Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 use Workbench\Database\Factories\UserFactory;
 
 class DatabaseSeeder extends Seeder
 {
-    public function run(): void
+    public function run(TemplateVersions $versions): void
     {
         UserFactory::new()->create([
             'name' => 'Demo Admin',
@@ -16,56 +16,13 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
         ]);
 
-        EmailTemplate::query()->updateOrCreate(
-            ['key' => 'auth.welcome'],
-            [
-                'name' => 'Welcome email',
-                'subject' => 'Welcome, {{ first_name }}',
-                'preview_text' => 'Thanks for joining {{ company }}',
-                'variables' => [
-                    ['name' => 'first_name', 'default' => 'friend'],
-                    ['name' => 'company', 'default' => 'Acme Health'],
-                    ['name' => 'unsubscribe_url', 'default' => 'https://example.com/unsubscribe'],
-                ],
-                'blocks' => [
-                    [
-                        'type' => 'heading',
-                        'data' => [
-                            'text' => 'Hello {{ first_name }}',
-                            'level' => 1,
-                            'align' => 'left',
-                        ],
-                    ],
-                    [
-                        'type' => 'text',
-                        'data' => [
-                            'html' => '<p>Welcome to {{ company }}. Your registry account is ready.</p>',
-                            'align' => 'left',
-                        ],
-                    ],
-                    [
-                        'type' => 'button',
-                        'data' => [
-                            'label' => 'Open the registry',
-                            'url' => 'https://example.com/app',
-                            'align' => 'left',
-                        ],
-                    ],
-                    [
-                        'type' => 'divider',
-                        'data' => [
-                            'color' => '#d4d4d8',
-                        ],
-                    ],
-                    [
-                        'type' => 'footer',
-                        'data' => [
-                            'html' => '<p>{{ company }} · <a href="{{ unsubscribe_url }}">Unsubscribe</a></p>',
-                            'align' => 'center',
-                        ],
-                    ],
-                ],
-            ]
+        $saved = $versions->save(
+            'auth.welcome',
+            'Welcome, {{ first_name }}',
+            (string) file_get_contents(__DIR__.'/../../../tests/Fixtures/emails/welcome.html'),
+            'Initial design',
         );
+
+        $versions->publish('auth.welcome', $saved->version->number, $saved->version->content_hash);
     }
 }

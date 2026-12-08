@@ -2,68 +2,49 @@
 
 namespace Tapp\FilamentMailBuilder\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Tapp\FilamentMailBuilder\Database\Factories\EmailTemplateFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * A template key the app sends, pointing at the version that is live.
+ *
+ * @property int $id
+ * @property string $key
+ * @property string $name
+ * @property int|null $published_version_id
+ */
 class EmailTemplate extends Model
 {
-    use HasFactory;
-
     protected $table = 'email_templates';
 
     protected $fillable = [
         'key',
         'name',
-        'subject',
-        'preview_text',
-        'blocks',
-        'variables',
     ];
 
     /**
-     * @return array<string, string>
+     * @return HasMany<EmailTemplateVersion, $this>
      */
-    protected function casts(): array
+    public function versions(): HasMany
     {
-        return [
-            'blocks' => 'array',
-            'variables' => 'array',
-        ];
-    }
-
-    protected static function newFactory(): EmailTemplateFactory
-    {
-        return EmailTemplateFactory::new();
+        return $this->hasMany(EmailTemplateVersion::class)->orderByDesc('number');
     }
 
     /**
-     * Variable defaults keyed by name.
-     *
-     * @return array<string, string>
+     * @return BelongsTo<EmailTemplateVersion, $this>
      */
-    public function variableDefaults(): array
+    public function publishedVersion(): BelongsTo
     {
-        $defaults = [];
-
-        foreach ($this->variables ?? [] as $variable) {
-            if (! is_array($variable) || empty($variable['name'])) {
-                continue;
-            }
-
-            $defaults[(string) $variable['name']] = (string) ($variable['default'] ?? '');
-        }
-
-        return $defaults;
+        return $this->belongsTo(EmailTemplateVersion::class, 'published_version_id');
     }
 
-    public function duplicate(?string $newKey = null): self
+    /**
+     * @return HasOne<EmailTemplateVersion, $this>
+     */
+    public function latestVersion(): HasOne
     {
-        $copy = $this->replicate(['key']);
-        $copy->key = $newKey ?: $this->key.'-copy';
-        $copy->name = $this->name.' (copy)';
-        $copy->save();
-
-        return $copy;
+        return $this->hasOne(EmailTemplateVersion::class)->latestOfMany('number');
     }
 }

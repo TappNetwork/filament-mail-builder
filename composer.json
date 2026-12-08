@@ -1,6 +1,6 @@
 {
     "name": "tapp/filament-mail-builder",
-    "description": "Filament email template builder with structured blocks, Laravel mail sending, and MCP tools for agents",
+    "description": "Filament email templates designed by agents over MCP: full HTML, versioned drafts, PNG previews and hash-checked publishing",
     "keywords": [
         "tapp",
         "laravel",
@@ -36,10 +36,12 @@
         "pestphp/pest-plugin-laravel": "^3.0|^4.0",
         "pestphp/pest-plugin-livewire": "^3.0|^4.0"
     },
+    "suggest": {
+        "spatie/browsershot": "Local PNG previews when Cloudflare Browser Rendering is not configured"
+    },
     "autoload": {
         "psr-4": {
-            "Tapp\\FilamentMailBuilder\\": "src/",
-            "Tapp\\FilamentMailBuilder\\Database\\Factories\\": "database/factories/"
+            "Tapp\\FilamentMailBuilder\\": "src/"
         }
     },
     "autoload-dev": {

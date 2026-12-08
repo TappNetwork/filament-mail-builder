@@ -13,11 +13,33 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Templates the app sends
+    |--------------------------------------------------------------------------
+    |
+    | Agents can only design keys listed here, and only use the variables
+    | each key lists. The app fills those variables at send time; the sample
+    | values fill previews.
+    |
+    | 'orders.shipped' => [
+    |     'name' => 'Order shipped',
+    |     'description' => 'Sent when an order leaves the warehouse.',
+    |     'variables' => [
+    |         'first_name' => ['description' => 'Recipient first name', 'sample' => 'Alex'],
+    |         'tracking_url' => ['description' => 'Carrier tracking link', 'sample' => 'https://example.com/track/123'],
+    |     ],
+    | ],
+    |
+    */
+    'templates' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Theme defaults (email-safe)
     |--------------------------------------------------------------------------
     |
-    | These are fallbacks when no brand theme has been saved to the database.
-    | Agents and the Filament theme page edit the stored theme via MCP / UI.
+    | Fallbacks when no brand theme has been saved on the Brand theme page.
+    | get-guide-tool hands these to agents. A non-empty footer_html is the
+    | required footer: the linter rejects HTML that does not contain its text.
     |
     */
     'theme' => [
@@ -29,7 +51,7 @@ return [
         'link_color' => '#1d4ed8',
         'button_background' => '#18181b',
         'button_text' => '#ffffff',
-        'font_family' => "Arial, Helvetica, sans-serif",
+        'font_family' => 'Arial, Helvetica, sans-serif',
         'font_size' => 16,
         'logo_url' => '',
         'logo_alt' => '',
@@ -39,15 +61,39 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Sample data used for previews when none is supplied
+    | Lint
     |--------------------------------------------------------------------------
     */
-    'preview_sample_data' => [
-        'first_name' => 'Alex',
-        'last_name' => 'Rivera',
-        'email' => 'alex@example.com',
-        'company' => 'Acme Health',
-        'unsubscribe_url' => 'https://example.com/unsubscribe',
+    'lint' => [
+        'max_bytes' => 100_000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Previews
+    |--------------------------------------------------------------------------
+    |
+    | PNG previews follow the Filament LMS certificate PDF drivers. An explicit
+    | FILAMENT_MAIL_BUILDER_PREVIEW_DRIVER (cloudflare, browsershot or none)
+    | always wins. When it is unset: cloudflare if CLOUDFLARE_ACCOUNT_ID and
+    | CLOUDFLARE_BROWSER_RENDERING_API_TOKEN (or CLOUDFLARE_API_TOKEN) are set,
+    | else browsershot if spatie/browsershot is installed, else no image. The
+    | preview still returns the HTML, content_hash and a signed preview_url.
+    |
+    | Credentials may also live in config/services.php as
+    | services.cloudflare.api_token and services.cloudflare.account_id.
+    |
+    */
+    'preview' => [
+        'driver' => env('FILAMENT_MAIL_BUILDER_PREVIEW_DRIVER'),
+        'width' => 600,
+        'url_ttl_minutes' => 30,
+        'route_prefix' => 'mail-builder/previews',
+        'cloudflare' => [
+            'api_token' => env('CLOUDFLARE_BROWSER_RENDERING_API_TOKEN', env('CLOUDFLARE_API_TOKEN')),
+            'account_id' => env('CLOUDFLARE_ACCOUNT_ID'),
+            'timeout' => 60,
+        ],
     ],
 
     /*
@@ -55,13 +101,15 @@ return [
     | MCP
     |--------------------------------------------------------------------------
     |
-    | Local STDIO server name registered via Laravel MCP. Consumers can also
-    | register a web route themselves if needed.
+    | Local STDIO server name registered via Laravel MCP. Register a web
+    | route in the app with Mcp::web() for remote agents.
     |
     */
     'mcp' => [
         'local_name' => 'mail-builder',
         'register_local' => true,
+        // A Sanctum token must carry this ability to publish. Null turns the check off.
+        'publish_ability' => 'publish-template-tool',
     ],
 
 ];

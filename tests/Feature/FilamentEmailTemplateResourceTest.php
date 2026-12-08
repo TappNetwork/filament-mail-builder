@@ -1,10 +1,14 @@
 <?php
 
+use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
-use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\CreateEmailTemplate;
-use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\EditEmailTemplate;
+use Tapp\FilamentMailBuilder\Facades\MailBuilder;
+use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ListEmailTemplates;
+use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ViewEmailTemplate;
+use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\RelationManagers\VersionsRelationManager;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\User;
 
 beforeEach(function () {
@@ -13,64 +17,43 @@ beforeEach(function () {
         'email' => 'admin@example.com',
         'password' => bcrypt('password'),
     ]));
+
+    $versions = app(TemplateVersions::class);
+    $this->v1 = $versions->save('auth.welcome', 'Welcome v1', welcomeHtml())->version;
+    $this->v2 = $versions->save('auth.welcome', 'Welcome v2', welcomeHtml())->version;
+    $this->template = EmailTemplate::query()->where('key', 'auth.welcome')->firstOrFail();
 });
 
-it('lists email templates in filament', function () {
-    EmailTemplate::factory()->create([
-        'key' => 'orders.shipped',
-        'name' => 'Order shipped',
-    ]);
-
+it('lists templates read-only', function () {
     Livewire::test(ListEmailTemplates::class)
         ->assertOk()
-        ->assertCanSeeTableRecords(EmailTemplate::all());
+        ->assertCanSeeTableRecords([$this->template])
+        ->assertActionDoesNotExist('create');
+
+    expect(EmailTemplateResource::canCreate())->toBeFalse()
+        ->and(EmailTemplateResource::hasPage('edit'))->toBeFalse();
 });
 
-it('creates an email template through the filament resource', function () {
-    Livewire::test(CreateEmailTemplate::class)
-        ->fillForm([
-            'key' => 'auth.reset',
-            'name' => 'Password reset',
-            'subject' => 'Reset your password, {{ first_name }}',
-            'preview_text' => 'Use this link to reset',
-            'variables' => [
-                ['name' => 'first_name', 'default' => 'friend'],
-                ['name' => 'reset_url', 'default' => 'https://example.com/reset'],
-            ],
-            'blocks' => [
-                [
-                    'type' => 'heading',
-                    'data' => [
-                        'text' => 'Reset password',
-                        'level' => 1,
-                        'align' => 'left',
-                    ],
-                ],
-                [
-                    'type' => 'button',
-                    'data' => [
-                        'label' => 'Reset now',
-                        'url' => '{{ reset_url }}',
-                        'align' => 'left',
-                    ],
-                ],
-            ],
-        ])
-        ->call('create')
-        ->assertHasNoFormErrors();
+it('shows the versions of a template', function () {
+    Livewire::test(ViewEmailTemplate::class, ['record' => $this->template->getRouteKey()])
+        ->assertOk()
+        ->assertSee('auth.welcome');
 
-    expect(EmailTemplate::query()->where('key', 'auth.reset')->exists())->toBeTrue();
+    Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class])
+        ->assertOk()
+        ->assertCanSeeTableRecords([$this->v1, $this->v2])
+        ->mountAction(TestAction::make('preview')->table($this->v2))
+        ->assertMountedActionModalSee([$this->v2->content_hash, 'Welcome v2', 'Open in a new tab']);
 });
 
-it('duplicates a template from the edit page', function () {
-    $template = EmailTemplate::factory()->create([
-        'key' => 'news.weekly',
-        'name' => 'Weekly news',
-    ]);
+it('publishes a version and rolls back to an older one from the admin', function () {
+    $manager = Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class]);
 
-    Livewire::test(EditEmailTemplate::class, ['record' => $template->getRouteKey()])
-        ->callAction('duplicate')
-        ->assertHasNoActionErrors();
+    $manager->callAction(TestAction::make('publish')->table($this->v2))->assertHasNoActionErrors();
+    expect(MailBuilder::published('auth.welcome')->number)->toBe(2);
 
-    expect(EmailTemplate::query()->where('key', 'news.weekly-copy')->exists())->toBeTrue();
+    $manager->assertActionHidden(TestAction::make('publish')->table($this->v2))
+        ->callAction(TestAction::make('publish')->table($this->v1));
+
+    expect(MailBuilder::published('auth.welcome')->number)->toBe(1);
 });

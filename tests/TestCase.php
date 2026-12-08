@@ -13,7 +13,6 @@ use Filament\Schemas\SchemasServiceProvider;
 use Filament\Support\SupportServiceProvider;
 use Filament\Tables\TablesServiceProvider;
 use Filament\Widgets\WidgetsServiceProvider;
-use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Mcp\Server\McpServiceProvider;
 use Livewire\LivewireServiceProvider;
@@ -26,15 +25,6 @@ use Tapp\FilamentMailBuilder\Tests\Fixtures\User;
 abstract class TestCase extends Orchestra
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Factory::guessFactoryNamesUsing(
-            fn (string $modelName): string => 'Tapp\\FilamentMailBuilder\\Database\\Factories\\'.class_basename($modelName).'Factory'
-        );
-    }
 
     protected function getPackageProviders($app): array
     {
@@ -76,6 +66,18 @@ abstract class TestCase extends Orchestra
         $app['config']->set('queue.default', 'sync');
         $app['config']->set('session.driver', 'array');
         $app['config']->set('cache.default', 'array');
+        $app['config']->set('filament-mail-builder.preview.cloudflare', ['api_token' => null, 'account_id' => null, 'timeout' => 5]);
+        $app['config']->set('filament-mail-builder.templates', [
+            'auth.welcome' => [
+                'name' => 'Welcome email',
+                'description' => 'Sent when an account is created.',
+                'variables' => [
+                    'first_name' => ['description' => 'Recipient first name', 'sample' => 'Alex'],
+                    'company' => ['description' => 'Company name', 'sample' => 'Acme Health'],
+                    'action_url' => ['description' => 'Link to the account', 'sample' => 'https://example.com/app'],
+                ],
+            ],
+        ]);
     }
 
     protected function defineDatabaseMigrations(): void

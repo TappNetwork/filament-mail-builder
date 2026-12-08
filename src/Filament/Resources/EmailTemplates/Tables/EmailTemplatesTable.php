@@ -2,9 +2,7 @@
 
 namespace Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Tables;
 
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -13,6 +11,7 @@ class EmailTemplatesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with(['publishedVersion', 'latestVersion']))
             ->columns([
                 TextColumn::make('key')
                     ->searchable()
@@ -21,9 +20,13 @@ class EmailTemplatesTable
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('subject')
-                    ->limit(40)
-                    ->toggleable(),
+                TextColumn::make('publishedVersion.number')
+                    ->label('Published')
+                    ->formatStateUsing(fn (int $state): string => "v{$state}")
+                    ->placeholder('Not published'),
+                TextColumn::make('latestVersion.number')
+                    ->label('Latest')
+                    ->formatStateUsing(fn (int $state): string => "v{$state}"),
                 TextColumn::make('updated_at')
                     ->dateTime()
                     ->sortable()
@@ -31,12 +34,7 @@ class EmailTemplatesTable
             ])
             ->defaultSort('name')
             ->recordActions([
-                EditAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                ViewAction::make(),
             ]);
     }
 }

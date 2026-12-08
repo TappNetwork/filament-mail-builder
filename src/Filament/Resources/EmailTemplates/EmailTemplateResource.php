@@ -3,27 +3,30 @@
 namespace Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates;
 
 use BackedEnum;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\CreateEmailTemplate;
-use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\EditEmailTemplate;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ListEmailTemplates;
-use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Schemas\EmailTemplateForm;
+use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ViewEmailTemplate;
+use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\RelationManagers\VersionsRelationManager;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Tables\EmailTemplatesTable;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use UnitEnum;
 
+/**
+ * Read-only: agents design templates over MCP. Admins review versions, publish and roll back here.
+ */
 class EmailTemplateResource extends Resource
 {
     protected static ?string $model = EmailTemplate::class;
 
     protected static ?string $recordTitleAttribute = 'name';
 
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedEnvelope;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedEnvelope;
 
-    public static function getNavigationGroup(): string | UnitEnum | null
+    public static function getNavigationGroup(): string|UnitEnum|null
     {
         return config('filament-mail-builder.navigation_group', 'Mail');
     }
@@ -43,9 +46,29 @@ class EmailTemplateResource extends Resource
         return 'Email templates';
     }
 
-    public static function form(Schema $schema): Schema
+    public static function canCreate(): bool
     {
-        return EmailTemplateForm::configure($schema);
+        return false;
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(3)
+            ->components([
+                TextEntry::make('key')->copyable(),
+                TextEntry::make('name'),
+                TextEntry::make('publishedVersion.number')
+                    ->label('Published version')
+                    ->placeholder('Not published. The app sends its fallback email.'),
+            ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            VersionsRelationManager::class,
+        ];
     }
 
     public static function table(Table $table): Table
@@ -57,8 +80,7 @@ class EmailTemplateResource extends Resource
     {
         return [
             'index' => ListEmailTemplates::route('/'),
-            'create' => CreateEmailTemplate::route('/create'),
-            'edit' => EditEmailTemplate::route('/{record}/edit'),
+            'view' => ViewEmailTemplate::route('/{record}'),
         ];
     }
 }

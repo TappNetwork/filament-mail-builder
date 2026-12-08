@@ -6,33 +6,40 @@ use Illuminate\Contracts\Mail\Mailable as MailableContract;
 use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
 use Tapp\FilamentMailBuilder\Mail\TemplateMailable;
-use Tapp\FilamentMailBuilder\Models\EmailTemplate;
-use Tapp\FilamentMailBuilder\Rendering\TemplateRenderer;
+use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
+use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
+use Tapp\FilamentMailBuilder\Rendering\RenderedEmail;
+use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
+/**
+ * The send API. It only ever reads the published version, so drafts never reach a recipient.
+ */
 class MailBuilder
 {
     public function __construct(
-        protected TemplateRenderer $renderer = new TemplateRenderer,
+        protected TemplateVersions $versions,
+        protected HtmlRenderer $renderer,
     ) {}
 
-    public function find(string $key): EmailTemplate
+    public function isPublished(string $key): bool
     {
-        $template = EmailTemplate::query()->where('key', $key)->first();
+        return $this->versions->published($key) !== null;
+    }
 
-        if (! $template) {
-            throw new InvalidArgumentException("Email template [{$key}] was not found.");
-        }
-
-        return $template;
+    public function published(string $key): EmailTemplateVersion
+    {
+        return $this->versions->published($key)
+            ?? throw new InvalidArgumentException("Email template [{$key}] has no published version.");
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{subject: string, preview_text: string, html: string, text: string}
      */
-    public function render(string $key, array $data = []): array
+    public function render(string $key, array $data = []): RenderedEmail
     {
-        return $this->renderer->render($this->find($key), $data);
+        $version = $this->published($key);
+
+        return $this->renderer->render($version->subject, $version->html, $data);
     }
 
     /**
@@ -40,7 +47,7 @@ class MailBuilder
      */
     public function mailable(string $key, array $data = []): TemplateMailable
     {
-        return new TemplateMailable($this->find($key), $data);
+        return new TemplateMailable($this->published($key), $data);
     }
 
     /**

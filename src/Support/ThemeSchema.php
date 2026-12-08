@@ -52,7 +52,7 @@ class ThemeSchema
             ],
             'logo_url' => [
                 'type' => 'string',
-                'description' => 'Brand logo URL. Prefer absolute https; relative paths are resolved against APP_URL at render time. Empty string clears it.',
+                'description' => 'Brand logo URL for agents to use. Use an absolute https URL. Empty string clears it.',
             ],
             'logo_alt' => [
                 'type' => 'string',
@@ -64,7 +64,7 @@ class ThemeSchema
             ],
             'footer_html' => [
                 'type' => 'string',
-                'description' => 'Brand footer HTML appended when the template has no footer block (supports {{ variables }}). Empty string clears it.',
+                'description' => 'Required footer. Every template must contain its text. Empty string turns the requirement off.',
             ],
         ];
     }
@@ -124,7 +124,7 @@ class ThemeSchema
             }
 
             if ($key === 'logo_url' && $normalized[$key] !== '' && ! preg_match('#^https?://#i', $normalized[$key])) {
-                $warnings[] = '`logo_url` is relative; the renderer will resolve it against APP_URL. Prefer an absolute https URL for email clients.';
+                $warnings[] = '`logo_url` is relative. Email clients need an absolute https URL.';
             }
 
             if ($key === 'footer_html' && str_contains(strtolower($normalized[$key]), '<script')) {
@@ -142,29 +142,5 @@ class ThemeSchema
             'warnings' => $warnings,
             'theme' => $normalized,
         ];
-    }
-
-    public static function agentGuideMarkdown(): string
-    {
-        $lines = [
-            '## Brand theme',
-            '',
-            'The brand theme is stored in the database and falls back to package config defaults. Use `get-theme`, `validate-theme`, `update-theme`, and `preview-theme`.',
-            '',
-            'Resolved theme keys:',
-            '',
-        ];
-
-        foreach (self::definition() as $key => $meta) {
-            $lines[] = "- `{$key}` ({$meta['type']}) — {$meta['description']}";
-        }
-
-        $lines[] = '';
-        $lines[] = 'Logo is prepended when set. Relative `logo_url` values are resolved against APP_URL at render time; prefer absolute https for production email.';
-        $lines[] = 'Brand `footer_html` is appended only when the template has no `footer` block (so the footer never appears twice). Prefer theme footer for shared brand copy, or a template footer block for per-template copy — not both.';
-        $lines[] = 'Colors and fonts apply to all blocks.';
-        $lines[] = '';
-
-        return implode("\n", $lines);
     }
 }

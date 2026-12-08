@@ -3,28 +3,35 @@
 use Illuminate\Support\Facades\Mail;
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
 use Tapp\FilamentMailBuilder\Mail\TemplateMailable;
-use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
-it('sends a mailable from a template key with filled values', function () {
+it('sends the published version, not a newer draft, with escaped values', function () {
     Mail::fake();
-
-    EmailTemplate::factory()->create([
-        'key' => 'auth.welcome',
-        'subject' => 'Welcome {{ first_name }}',
-    ]);
+    $versions = app(TemplateVersions::class);
+    $live = $versions->save('auth.welcome', 'Welcome {{ first_name }}', welcomeHtml())->version;
+    $versions->publish('auth.welcome', $live->number, $live->content_hash);
+    $versions->save('auth.welcome', 'Draft subject', welcomeHtml());
 
     MailBuilder::send('auth.welcome', 'jordan@example.com', [
-        'first_name' => 'Jordan',
+        'first_name' => 'Jordan <img src=x>',
         'company' => 'Acme Health',
+        'action_url' => 'https://example.com/app',
     ]);
 
     Mail::assertSent(TemplateMailable::class, function (TemplateMailable $mail) {
         expect($mail->hasTo('jordan@example.com'))->toBeTrue()
-            ->and($mail->rendered['subject'])->toBe('Welcome Jordan')
-            ->and($mail->rendered['html'])->toContain('Hello Jordan')
-            ->and($mail->rendered['html'])->toContain('Acme Health')
-            ->and($mail->rendered['text'])->toContain('Jordan');
+            ->and($mail->version->number)->toBe(1)
+            ->and($mail->rendered->subject)->toBe('Welcome Jordan <img src=x>')
+            ->and($mail->rendered->html)->toContain('Hello Jordan &lt;img src=x&gt;')
+            ->and($mail->rendered->html)->toContain('href="https://example.com/app"')
+            ->and($mail->rendered->text)->toContain('Hello Jordan <img src=x>');
 
         return true;
     });
 });
+
+it('refuses to send a template with no published version', function () {
+    app(TemplateVersions::class)->save('auth.welcome', 'Welcome', welcomeHtml());
+
+    MailBuilder::mailable('auth.welcome');
+})->throws(InvalidArgumentException::class, 'has no published version');
