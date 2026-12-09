@@ -60,3 +60,27 @@ it('rejects two classes that declare the same key', function () {
 
     app(TemplateRegistry::class)->all();
 })->throws(InvalidArgumentException::class, 'declared by more than one class');
+
+it('rejects a template whose variables are not TemplateVariable objects with valid names', function (array $variables, string $message) {
+    $class = new class($variables) extends WelcomeEmail
+    {
+        public static array $declared = [];
+
+        public function __construct(array $variables)
+        {
+            self::$declared = $variables;
+        }
+
+        public static function variables(): array
+        {
+            return self::$declared;
+        }
+    };
+    config()->set('filament-mail-builder.templates', [$class::class]);
+
+    expect(fn () => app(TemplateRegistry::class)->all())->toThrow(InvalidArgumentException::class, $message);
+})->with([
+    'plain array' => [['first_name' => ['description' => 'x', 'sample' => 'y']], 'must map each name'],
+    'dash in name' => [['first-name' => new TemplateVariable('x', 'y')], 'Names may only use'],
+    'leading digit' => [['1st' => new TemplateVariable('x', 'y')], 'Names may only use'],
+]);

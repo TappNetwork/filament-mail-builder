@@ -5,7 +5,7 @@ namespace Workbench\App\Mail;
 use Tapp\FilamentMailBuilder\Templates\MailTemplate;
 use Tapp\FilamentMailBuilder\Templates\TemplateVariable;
 
-final readonly class WelcomeEmail implements MailTemplate
+class WelcomeEmail implements MailTemplate
 {
     public function __construct(
         private string $firstName,
