@@ -2,6 +2,7 @@
 
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
@@ -184,4 +185,68 @@ it('previews in the admin without caching a copy of the email', function () {
 
     app(PreviewLinks::class)->create('<html></html>');
     expect($previewKeys())->not->toBeEmpty();
+});
+
+it('selects the shown version in the dropdown when a newer draft exists', function () {
+    $versions = app(TemplateVersions::class);
+    $versions->publish('auth.welcome', 1, $this->v1->content_hash);
+    $versions->publish('auth.welcome', 2, $this->v2->content_hash);
+    $versions->save('auth.welcome', 'Welcome v3', welcomeHtml());
+
+    viewTemplate()
+        ->assertSet('version', 2)
+        ->assertSee('Welcome v2')
+        ->assertDontSee('Welcome v3');
+});
+
+it('falls back to the app timezone when display_timezone is not a timezone', function () {
+    config()->set('app.timezone', 'UTC');
+    config()->set('filament-mail-builder.display_timezone', 'Mars/Olympus_Mons');
+    $this->v2->forceFill(['created_at' => '2026-12-09 17:35:00'])->save();
+
+    viewTemplate()->assertOk()->assertSee('Saved Dec 9, 2026 5:35 PM UTC');
+});
+
+it('says so when a template has no versions', function () {
+    $empty = EmailTemplate::query()->create(['key' => 'auth.empty', 'name' => 'Empty']);
+
+    Livewire::test(ViewEmailTemplate::class, ['record' => $empty->getRouteKey()])
+        ->assertOk()
+        ->assertSee('No versions yet.')
+        ->assertDontSee('Sample values');
+});
+
+it('publishes nothing for a version number this template does not have', function () {
+    $other = EmailTemplate::query()->create(['key' => 'auth.other', 'name' => 'Other']);
+    $foreign = $other->versions()->create(['number' => 3, 'subject' => 'Other', 'html' => welcomeHtml(), 'content_hash' => str_repeat('b', 64)]);
+
+    viewTemplate()
+        ->assertActionHidden(TestAction::make('publish')->arguments(['version' => 3, 'hash' => $foreign->content_hash]))
+        ->call('mountAction', 'publish', ['version' => 3, 'hash' => $foreign->content_hash])
+        ->call('callMountedAction');
+
+    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse()
+        ->and($other->refresh()->published_version_id)->toBeNull();
+});
+
+it('does not republish the live version', function () {
+    app(TemplateVersions::class)->publish('auth.welcome', 2, $this->v2->content_hash);
+    $publishedAt = $this->v2->refresh()->published_at;
+    $this->travel(5)->minutes();
+
+    viewTemplate()
+        ->call('mountAction', 'publish', ['version' => 2, 'hash' => $this->v2->content_hash])
+        ->call('callMountedAction')
+        ->assertNotNotified('v2 is live');
+
+    expect($this->v2->refresh()->published_at->equalTo($publishedAt))->toBeTrue();
+});
+
+it('loads the versions once per render', function () {
+    DB::enableQueryLog();
+
+    viewTemplate()->assertSee('Welcome v2');
+
+    $versionQueries = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'from "email_template_versions"'));
+    expect($versionQueries)->toHaveCount(1);
 });
