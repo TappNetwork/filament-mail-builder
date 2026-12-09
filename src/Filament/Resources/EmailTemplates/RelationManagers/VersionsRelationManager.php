@@ -13,10 +13,8 @@ use Illuminate\Support\Facades\Gate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
 use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
-use Tapp\FilamentMailBuilder\Preview\TemplatePreviewer;
 use Tapp\FilamentMailBuilder\Rendering\ContentHash;
 use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
-use Tapp\FilamentMailBuilder\Templates\TemplateDefinition;
 use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
@@ -45,31 +43,22 @@ class VersionsRelationManager extends RelationManager
                     ->formatStateUsing(fn (int $state): string => "v{$state}"),
                 TextColumn::make('status')
                     ->badge()
-                    ->state(fn (EmailTemplateVersion $record): string => $this->isLive($record) ? 'Published' : 'Draft')
-                    ->color(fn (string $state): string => $state === 'Published' ? 'success' : 'gray'),
+                    ->state(fn (EmailTemplateVersion $record): string => $this->isLive($record) ? 'Live' : 'Draft')
+                    ->color(fn (string $state): string => $state === 'Live' ? 'success' : 'gray'),
                 TextColumn::make('subject')
                     ->limit(50),
                 TextColumn::make('note')
                     ->limit(40)
                     ->placeholder('-'),
-                TextColumn::make('content_hash')
-                    ->label('Hash')
-                    ->limit(12)
-                    ->copyable()
-                    ->fontFamily('mono'),
                 TextColumn::make('created_at')
                     ->label('Saved')
                     ->dateTime(),
-                TextColumn::make('published_at')
-                    ->label('Last published')
-                    ->dateTime()
-                    ->placeholder('-'),
             ])
             ->recordActions([
                 Action::make('preview')
                     ->icon('heroicon-o-eye')
-                    ->modalHeading(fn (EmailTemplateVersion $record): string => "Preview v{$record->number}")
-                    ->modalWidth(Width::FiveExtraLarge)
+                    ->modalHeading('Preview')
+                    ->modalWidth(Width::SevenExtraLarge)
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close')
                     ->modalContent(fn (EmailTemplateVersion $record): View => $this->previewView($record)),
@@ -94,7 +83,7 @@ class VersionsRelationManager extends RelationManager
     }
 
     /**
-     * One render and one signed link per version per request. The raw view reuses the same sample data without a second link.
+     * Rendered once per version per request, because Filament evaluates modal content more than once.
      */
     protected function previewView(EmailTemplateVersion $version): View
     {
@@ -105,17 +94,17 @@ class VersionsRelationManager extends RelationManager
     {
         $registry = app(TemplateRegistry::class);
         $owner = $this->owner();
-        $definition = $registry->has($owner->key) ? $registry->get($owner->key) : new TemplateDefinition($owner->key, $owner->name, '', []);
-        $highlighted = app(TemplatePreviewer::class)->preview($definition, $version->subject, $version->html, withImage: false);
-        $raw = app(HtmlRenderer::class)->preview(ContentHash::normalize($version->subject), ContentHash::normalize($version->html), $definition->sampleData(), PreviewVariables::Raw);
+        $sampleData = $registry->has($owner->key) ? $registry->get($owner->key)->sampleData() : [];
+        $subject = ContentHash::normalize($version->subject);
+        $html = ContentHash::normalize($version->html);
 
-        return view('filament-mail-builder::filament.preview', [
-            'contentHash' => $highlighted->contentHash,
-            'modes' => [
-                'highlighted' => ['subject' => $highlighted->rendered->subject, 'html' => $highlighted->rendered->html, 'text' => $highlighted->rendered->text, 'url' => $highlighted->url],
-                'raw' => ['subject' => $raw->subject, 'html' => $raw->html, 'text' => $raw->text, 'url' => $highlighted->url],
-            ],
-        ]);
+        $modes = [];
+        foreach (['highlighted' => PreviewVariables::Highlighted, 'raw' => PreviewVariables::Raw] as $mode => $variables) {
+            $rendered = app(HtmlRenderer::class)->preview($subject, $html, $sampleData, $variables);
+            $modes[$mode] = ['subject' => $rendered->subject, 'html' => $rendered->html];
+        }
+
+        return view('filament-mail-builder::filament.preview', ['modes' => $modes]);
     }
 
     protected function owner(): EmailTemplate
