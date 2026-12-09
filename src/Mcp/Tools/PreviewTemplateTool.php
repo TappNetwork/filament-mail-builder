@@ -16,7 +16,7 @@ use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
 #[IsReadOnly]
-#[Description('Render a saved version, or unsaved subject and HTML, with sample data. Sample values in the body are highlighted so you can see what the app fills in (variables=raw shows the {{ tags }} instead); sent mail never has the highlight. Returns a PNG of the email, the rendered HTML and plain text, the content_hash to publish, lint results, and a signed preview_url (omitted when sample_data_json is set, so real data is never stored). Show the PNG to the user before publishing.')]
+#[Description('Render a saved version, or unsaved subject and HTML, with sample data. Sample values in the body are highlighted so you can see what the app fills in (variables=raw shows the {{ tags }} instead); sent mail never has the highlight. Returns a PNG of the email, the source HTML (what you would save) and the plain text, the content_hash to publish, lint results, and a signed preview_url (omitted when sample_data_json is set, so real data is never stored). Show the PNG to the user before publishing.')]
 class PreviewTemplateTool extends Tool
 {
     public function handle(Request $request, TemplateRegistry $registry, TemplateVersions $versions, TemplatePreviewer $previewer): Response|ResponseFactory
@@ -90,7 +90,7 @@ class PreviewTemplateTool extends Tool
                 'warnings' => $preview->lint->warnings,
             ],
             'text' => $preview->rendered->text,
-            'html' => $preview->rendered->html,
+            'source_html' => $html,
         ];
 
         $responses = [Response::text((string) json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))];

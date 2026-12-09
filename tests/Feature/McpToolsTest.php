@@ -72,10 +72,11 @@ it('previews a saved version as a png from the cloudflare driver', function () {
         ->assertStructuredContentPath('subject', 'Welcome, Alex')
         ->assertStructuredContentPath('image', 'attached')
         ->assertStructuredContentPath('variables', 'highlighted')
-        ->assertSee('data-mail-builder-variable=\\"first_name\\"')
+        ->assertStructuredContentPath('text', fn (string $text): bool => str_contains($text, 'Hello Alex'))
+        ->assertDontSee('data-mail-builder-variable')
         ->assertSee('mail-builder/previews/');
 
-    Http::assertSent(fn ($request): bool => str_contains($request['html'], 'data-mail-builder-variable="first_name"') && str_contains($request['html'], '>Alex</span>'));
+    Http::assertSent(fn ($request): bool => str_contains($request['html'], 'data-mail-builder-variable="first_name"'));
 });
 
 it('previews unsaved html without an image when no driver is configured', function () {
@@ -89,7 +90,8 @@ it('previews unsaved html without an image when no driver is configured', functi
         ->assertStructuredContentPath('saved', false)
         ->assertStructuredContentPath('version', null)
         ->assertStructuredContentPath('subject', 'Hi Sam <b>')
-        ->assertSee('Sam &lt;b&gt;</span>')
+        ->assertSee('Hello Sam')
+        ->assertDontSee('data-mail-builder-variable')
         ->assertSee('unavailable: No preview driver is configured');
 
     expect(app(TemplateVersions::class)->find('auth.welcome'))->toBeNull();
@@ -105,8 +107,15 @@ it('previews the raw variable tags when asked', function () {
         ->assertOk()
         ->assertStructuredContentPath('variables', 'raw')
         ->assertStructuredContentPath('subject', 'Hi {{ first_name }}')
-        ->assertSee('{{ first_name }}</span>')
+        ->assertStructuredContentPath('source_html', fn (string $html): bool => str_contains($html, 'Hello {{ first_name }}') && ! str_contains($html, 'data-mail-builder-variable'))
         ->assertDontSee('Alex');
+});
+
+it('returns the source html an agent can save, never the highlighted render', function () {
+    MailBuilderServer::tool(PreviewTemplateTool::class, ['key' => 'auth.welcome', 'subject' => 'Hi', 'html' => welcomeHtml()])
+        ->assertOk()
+        ->assertStructuredContentPath('source_html', welcomeHtml())
+        ->assertDontSee('data-mail-builder-variable');
 });
 
 it('rejects an unknown variables mode', function () {
