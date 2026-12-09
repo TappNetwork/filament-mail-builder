@@ -46,7 +46,7 @@ it('shows the versions of a template', function () {
         ->assertOk()
         ->assertCanSeeTableRecords([$this->v1, $this->v2])
         ->mountAction(TestAction::make('preview')->table($this->v2))
-        ->assertMountedActionModalSee([$this->v2->content_hash, 'Welcome v2', 'Open in a new tab']);
+        ->assertMountedActionModalSee([$this->v2->content_hash, 'Welcome v2', 'Open in a new tab', 'Sample values', 'Variable tags', 'data-mail-builder-variable']);
 });
 
 it('publishes a version and rolls back to an older one from the admin', function () {
@@ -82,12 +82,10 @@ it('denies publishing when the app defines no gate', function () {
 });
 
 it('sandboxes the preview iframe so email scripts cannot run in the admin', function () {
+    $mode = ['subject' => 'Hi', 'html' => '<html><body><script>alert(1)</script></body></html>', 'text' => 'Hi', 'url' => null];
     $html = view('filament-mail-builder::filament.preview', [
-        'subject' => 'Hi',
-        'html' => '<html><body><script>alert(1)</script></body></html>',
-        'text' => 'Hi',
         'contentHash' => str_repeat('a', 64),
-        'url' => null,
+        'modes' => ['highlighted' => $mode, 'raw' => $mode],
     ])->render();
 
     expect($html)->toContain('sandbox="allow-same-origin"')

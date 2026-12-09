@@ -12,6 +12,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
+use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
+use Tapp\FilamentMailBuilder\Preview\TemplatePreview;
 use Tapp\FilamentMailBuilder\Preview\TemplatePreviewer;
 use Tapp\FilamentMailBuilder\Templates\TemplateDefinition;
 use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
@@ -91,20 +93,23 @@ class VersionsRelationManager extends RelationManager
     {
         $registry = app(TemplateRegistry::class);
         $owner = $this->owner();
-
-        $preview = app(TemplatePreviewer::class)->preview(
-            $registry->has($owner->key) ? $registry->get($owner->key) : new TemplateDefinition($owner->key, $owner->name, '', []),
+        $definition = $registry->has($owner->key) ? $registry->get($owner->key) : new TemplateDefinition($owner->key, $owner->name, '', []);
+        $render = fn (PreviewVariables $variables): TemplatePreview => app(TemplatePreviewer::class)->preview(
+            $definition,
             $version->subject,
             $version->html,
             withImage: false,
+            variables: $variables,
         );
+        $highlighted = $render(PreviewVariables::Highlighted);
+        $raw = $render(PreviewVariables::Raw);
 
         return view('filament-mail-builder::filament.preview', [
-            'subject' => $preview->rendered->subject,
-            'html' => $preview->rendered->html,
-            'text' => $preview->rendered->text,
-            'contentHash' => $preview->contentHash,
-            'url' => $preview->url,
+            'contentHash' => $highlighted->contentHash,
+            'modes' => [
+                'highlighted' => ['subject' => $highlighted->rendered->subject, 'html' => $highlighted->rendered->html, 'text' => $highlighted->rendered->text, 'url' => $highlighted->url],
+                'raw' => ['subject' => $raw->rendered->subject, 'html' => $raw->rendered->html, 'text' => $raw->rendered->text, 'url' => $raw->url],
+            ],
         ]);
     }
 

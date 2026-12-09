@@ -22,6 +22,7 @@ use RyanChandler\BladeCaptureDirective\BladeCaptureDirectiveServiceProvider;
 use Tapp\FilamentMailBuilder\FilamentMailBuilderServiceProvider;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\AdminPanelProvider;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\User;
+use Workbench\App\Mail\WelcomeEmail;
 
 abstract class TestCase extends Orchestra
 {
@@ -69,17 +70,7 @@ abstract class TestCase extends Orchestra
         $app['config']->set('session.driver', 'array');
         $app['config']->set('cache.default', 'array');
         $app['config']->set('filament-mail-builder.preview.cloudflare', ['api_token' => null, 'account_id' => null, 'timeout' => 5]);
-        $app['config']->set('filament-mail-builder.templates', [
-            'auth.welcome' => [
-                'name' => 'Welcome email',
-                'description' => 'Sent when an account is created.',
-                'variables' => [
-                    'first_name' => ['description' => 'Recipient first name', 'sample' => 'Alex'],
-                    'company' => ['description' => 'Company name', 'sample' => 'Acme Health'],
-                    'action_url' => ['description' => 'Link to the account', 'sample' => 'https://example.com/app'],
-                ],
-            ],
-        ]);
+        $app['config']->set('filament-mail-builder.templates', [WelcomeEmail::class]);
     }
 
     protected function defineDatabaseMigrations(): void

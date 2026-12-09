@@ -8,7 +8,8 @@ use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
 use Tapp\FilamentMailBuilder\Templates\TemplateDefinition;
 
 /**
- * Renders a template with the key's sample data, the same way it is sent, and captures it as a PNG.
+ * Renders a template with the key's sample data and captures it as a PNG. Variables are highlighted, or shown as
+ * raw tags, so reviewers can see what the app fills in. Sending never goes through here.
  */
 class TemplatePreviewer
 {
@@ -29,10 +30,11 @@ class TemplatePreviewer
         array $sampleData = [],
         ?int $width = null,
         bool $withImage = true,
+        PreviewVariables $variables = PreviewVariables::Highlighted,
     ): TemplatePreview {
         $subject = ContentHash::normalize($subject);
         $html = ContentHash::normalize($html);
-        $rendered = $this->renderer->render($subject, $html, array_merge($definition->sampleData(), $sampleData));
+        $rendered = $this->renderer->preview($subject, $html, array_merge($definition->sampleData(), $sampleData), $variables);
 
         $png = null;
         $reason = null;

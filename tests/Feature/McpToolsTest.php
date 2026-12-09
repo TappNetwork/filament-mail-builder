@@ -71,10 +71,11 @@ it('previews a saved version as a png from the cloudflare driver', function () {
         ->assertStructuredContentPath('saved', true)
         ->assertStructuredContentPath('subject', 'Welcome, Alex')
         ->assertStructuredContentPath('image', 'attached')
-        ->assertSee('Hello Alex')
+        ->assertStructuredContentPath('variables', 'highlighted')
+        ->assertSee('data-mail-builder-variable=\\"first_name\\"')
         ->assertSee('mail-builder/previews/');
 
-    Http::assertSent(fn ($request): bool => str_contains($request['html'], 'Hello Alex'));
+    Http::assertSent(fn ($request): bool => str_contains($request['html'], 'data-mail-builder-variable="first_name"') && str_contains($request['html'], '>Alex</span>'));
 });
 
 it('previews unsaved html without an image when no driver is configured', function () {
@@ -88,10 +89,33 @@ it('previews unsaved html without an image when no driver is configured', functi
         ->assertStructuredContentPath('saved', false)
         ->assertStructuredContentPath('version', null)
         ->assertStructuredContentPath('subject', 'Hi Sam <b>')
-        ->assertSee('Hello Sam &lt;b&gt;')
+        ->assertSee('Sam &lt;b&gt;</span>')
         ->assertSee('unavailable: No preview driver is configured');
 
     expect(app(TemplateVersions::class)->find('auth.welcome'))->toBeNull();
+});
+
+it('previews the raw variable tags when asked', function () {
+    MailBuilderServer::tool(PreviewTemplateTool::class, [
+        'key' => 'auth.welcome',
+        'subject' => 'Hi {{ first_name }}',
+        'html' => welcomeHtml(),
+        'variables' => 'raw',
+    ])
+        ->assertOk()
+        ->assertStructuredContentPath('variables', 'raw')
+        ->assertStructuredContentPath('subject', 'Hi {{ first_name }}')
+        ->assertSee('{{ first_name }}</span>')
+        ->assertDontSee('Alex');
+});
+
+it('rejects an unknown variables mode', function () {
+    MailBuilderServer::tool(PreviewTemplateTool::class, [
+        'key' => 'auth.welcome',
+        'subject' => 'Hi',
+        'html' => welcomeHtml(),
+        'variables' => 'invisible',
+    ])->assertHasErrors();
 });
 
 it('reads a version with its history', function () {

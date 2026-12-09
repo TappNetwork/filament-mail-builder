@@ -8,7 +8,7 @@ namespace Tapp\FilamentMailBuilder\Templates;
 final readonly class TemplateDefinition
 {
     /**
-     * @param  array<string, array{description: string, sample: string}>  $variables
+     * @param  array<string, TemplateVariable>  $variables
      */
     public function __construct(
         public string $key,
@@ -18,11 +18,19 @@ final readonly class TemplateDefinition
     ) {}
 
     /**
+     * @param  class-string<MailTemplate>  $class
+     */
+    public static function of(string $class): self
+    {
+        return new self($class::key(), $class::name(), $class::description(), $class::variables());
+    }
+
+    /**
      * @return array<string, string>
      */
     public function sampleData(): array
     {
-        return array_map(fn (array $variable): string => $variable['sample'], $this->variables);
+        return array_map(fn (TemplateVariable $variable): string => $variable->sample, $this->variables);
     }
 
     public function declares(string $variable): bool

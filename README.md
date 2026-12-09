@@ -32,35 +32,57 @@ public function panel(Panel $panel): Panel
 
 ## Register the emails your app sends
 
-Agents can only design keys listed in `config/filament-mail-builder.php`, and only use the variables each key lists. The sample values fill previews.
+Write one class per email. It implements `Tapp\FilamentMailBuilder\Templates\MailTemplate` and is the only place its key, its variables, their preview samples and their real values live, so the design and the send-time data cannot drift apart.
+
+```php
+use Tapp\FilamentMailBuilder\Templates\MailTemplate;
+use Tapp\FilamentMailBuilder\Templates\TemplateVariable;
+
+final readonly class WelcomeEmail implements MailTemplate
+{
+    public function __construct(private User $user) {}
+
+    public static function key(): string { return 'auth.welcome'; }
+    public static function name(): string { return 'Welcome email'; }
+    public static function description(): string { return 'Sent when an account is created.'; }
+
+    public static function variables(): array
+    {
+        return [
+            'first_name' => new TemplateVariable('Recipient first name', 'Alex'),
+            'action_url' => new TemplateVariable('Link to the account', 'https://example.com/app'),
+        ];
+    }
+
+    public function data(): array
+    {
+        return [
+            'first_name' => $this->user->first_name,
+            'action_url' => route('account'),
+        ];
+    }
+}
+```
+
+List the classes in `config/filament-mail-builder.php`. Agents can only design these keys and only use the variables each class declares.
 
 ```php
 'templates' => [
-    'auth.welcome' => [
-        'name' => 'Welcome email',
-        'description' => 'Sent when an account is created.',
-        'variables' => [
-            'first_name' => ['description' => 'Recipient first name', 'sample' => 'Alex'],
-            'action_url' => ['description' => 'Link to the account', 'sample' => 'https://example.com/app'],
-        ],
-    ],
+    App\Mail\Templates\WelcomeEmail::class,
 ],
 ```
 
-## Send mail from a template key
+## Send mail
 
 ```php
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
 
-if (MailBuilder::isPublished('auth.welcome')) {
-    MailBuilder::send('auth.welcome', $user->email, [
-        'first_name' => $user->first_name,
-        'action_url' => route('account'),
-    ]);
+if (MailBuilder::isPublished(WelcomeEmail::key())) {
+    MailBuilder::send(new WelcomeEmail($user), $user->email);
 }
 ```
 
-Sending reads only the published version. Variable values are HTML-escaped, and a plain-text part is generated from the HTML. `MailBuilder::mailable($key, $data)` returns the mailable instead.
+Sending reads only the published version. `data()` must return exactly the declared variables, or the send throws. Values are HTML-escaped, and a plain-text part is generated from the HTML. `MailBuilder::mailable($template)` returns the mailable instead.
 
 ## Versions and publishing
 
@@ -89,7 +111,7 @@ The driver choice copies the Filament LMS certificate PDFs:
 3. Otherwise `browsershot` when `spatie/browsershot` is installed.
 4. Otherwise no image. Previews still return the HTML, the hash and a signed preview URL.
 
-Previews use the key's sample values. `sample_data_json` overrides are rendered into the PNG, so they reach the screenshot driver (Cloudflare when configured). Use made-up values, not real recipient data. A preview with overrides gets no signed `preview_url`, so overrides are never cached.
+Previews use the key's sample values, highlighted in the body text so reviewers can see what the app fills in. Pass `variables: raw` (MCP) or pick "Variable tags" (admin preview) to see the `{{ variable }}` tags instead. Sent mail never carries the highlight. `sample_data_json` overrides are rendered into the PNG, so they reach the screenshot driver (Cloudflare when configured). Use made-up values, not real recipient data. A preview with overrides gets no signed `preview_url`, so overrides are never cached.
 
 ## MCP
 

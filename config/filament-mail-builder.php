@@ -16,18 +16,16 @@ return [
     | Templates the app sends
     |--------------------------------------------------------------------------
     |
-    | Agents can only design keys listed here, and only use the variables
-    | each key lists. The app fills those variables at send time; the sample
-    | values fill previews.
+    | List one class per email, each implementing
+    | Tapp\FilamentMailBuilder\Templates\MailTemplate. The class declares the
+    | key, the variables agents may use with their preview samples, and builds
+    | the real values at send time:
     |
-    | 'orders.shipped' => [
-    |     'name' => 'Order shipped',
-    |     'description' => 'Sent when an order leaves the warehouse.',
-    |     'variables' => [
-    |         'first_name' => ['description' => 'Recipient first name', 'sample' => 'Alex'],
-    |         'tracking_url' => ['description' => 'Carrier tracking link', 'sample' => 'https://example.com/track/123'],
-    |     ],
+    | 'templates' => [
+    |     App\Mail\Templates\OrderShipped::class,
     | ],
+    |
+    | Send with MailBuilder::send(new OrderShipped($order), $order->customer).
     |
     */
     'templates' => [],
