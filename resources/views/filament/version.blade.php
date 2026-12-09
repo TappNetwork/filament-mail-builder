@@ -24,9 +24,11 @@
                 @endif
             </span>
 
-            <span style="margin-left:auto;">
-                {{ ($getLivewire()->publishAction)(['version' => $selected->number, 'hash' => $selected->content_hash]) }}
-            </span>
+            @if ($status !== 'Live')
+                <span style="margin-left:auto;">
+                    {{ ($getLivewire()->publishAction)(['version' => $selected->number, 'hash' => $selected->content_hash]) }}
+                </span>
+            @endif
         </div>
 
         <div wire:key="preview-{{ $selected->id }}">

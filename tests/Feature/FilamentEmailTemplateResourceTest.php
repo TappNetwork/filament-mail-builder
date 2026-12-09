@@ -70,9 +70,9 @@ it('shows the live version by default and switches versions in place', function 
 
     viewTemplate()
         ->assertSee('Welcome v1')
-        ->assertDontSee('Welcome v2')
+        ->assertDontSee(['Welcome v2', 'Publish'])
         ->set('version', 2)
-        ->assertSee('Welcome v2')
+        ->assertSee(['Welcome v2', 'Publish'])
         ->assertDontSee('Welcome v1');
 });
 
