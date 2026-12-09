@@ -5,10 +5,13 @@ namespace Tapp\FilamentMailBuilder;
 use Illuminate\Contracts\Mail\Mailable as MailableContract;
 use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
+use LogicException;
 use Tapp\FilamentMailBuilder\Mail\TemplateMailable;
 use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
 use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
 use Tapp\FilamentMailBuilder\Rendering\RenderedEmail;
+use Tapp\FilamentMailBuilder\Templates\MailTemplate;
+use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
 /**
@@ -19,6 +22,7 @@ class MailBuilder
     public function __construct(
         protected TemplateVersions $versions,
         protected HtmlRenderer $renderer,
+        protected TemplateRegistry $registry,
     ) {}
 
     public function isPublished(string $key): bool
@@ -32,34 +36,52 @@ class MailBuilder
             ?? throw new InvalidArgumentException("Email template [{$key}] has no published version.");
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    public function render(string $key, array $data = []): RenderedEmail
+    public function render(MailTemplate $template): RenderedEmail
     {
-        $version = $this->published($key);
+        $version = $this->published($template::key());
 
-        return $this->renderer->render($version->subject, $version->html, $data);
+        return $this->renderer->render($version->subject, $version->html, $this->dataFor($template));
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    public function mailable(string $key, array $data = []): TemplateMailable
+    public function mailable(MailTemplate $template): TemplateMailable
     {
-        return new TemplateMailable($this->published($key), $data);
+        return new TemplateMailable($this->published($template::key()), $this->dataFor($template));
     }
 
     /**
      * @param  mixed  $notifiable  string|array|\Illuminate\Support\Collection
-     * @param  array<string, mixed>  $data
      */
-    public function send(string $key, mixed $notifiable, array $data = []): MailableContract
+    public function send(MailTemplate $template, mixed $notifiable): MailableContract
     {
-        $mailable = $this->mailable($key, $data);
+        $mailable = $this->mailable($template);
 
         Mail::to($notifiable)->send($mailable);
 
         return $mailable;
+    }
+
+    /**
+     * The published HTML may use any declared variable, so a template that leaves one out would send a blank.
+     *
+     * @return array<string, string>
+     */
+    protected function dataFor(MailTemplate $template): array
+    {
+        $definition = $this->registry->get($template::key());
+        $data = $template->data();
+        $declared = array_keys($definition->variables);
+        $missing = array_diff($declared, array_keys($data));
+        $extra = array_diff(array_keys($data), $declared);
+
+        if ($missing !== [] || $extra !== []) {
+            throw new LogicException(sprintf(
+                '%s::data() must return exactly the declared variables. Missing: %s. Undeclared: %s.',
+                $template::class,
+                implode(', ', $missing) ?: 'none',
+                implode(', ', $extra) ?: 'none',
+            ));
+        }
+
+        return $data;
     }
 }

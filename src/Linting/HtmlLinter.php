@@ -48,6 +48,14 @@ class HtmlLinter
             $errors[] = 'HTML must be a full document with <html> and <body> elements.';
         }
 
+        if (str_contains($html, VariableInterpolator::HIGHLIGHT_ATTRIBUTE)) {
+            $errors[] = 'The HTML contains preview highlight markup ('.VariableInterpolator::HIGHLIGHT_ATTRIBUTE.'). Save your source HTML with {{ variable }} tags, not a rendered preview.';
+        }
+
+        if ($this->interpolator->hasMalformedTag($subject."\n".$html)) {
+            $errors[] = 'A {{ or }} is not part of a valid variable tag. Write variables as {{ name }}: letters, digits and underscores only, with exactly two braces.';
+        }
+
         foreach ($this->undeclaredVariables($definition, $subject.' '.$html) as $name) {
             $errors[] = sprintf(
                 'Variable {{ %s }} is not sent by the app for [%s]. Available: %s.',

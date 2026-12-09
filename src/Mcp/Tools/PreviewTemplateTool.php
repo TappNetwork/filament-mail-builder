@@ -10,12 +10,13 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
 use Tapp\FilamentMailBuilder\Preview\TemplatePreviewer;
 use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
 #[IsReadOnly]
-#[Description('Render a saved version, or unsaved subject and HTML, with sample data. Returns a PNG of the email, the rendered HTML and plain text, the content_hash to publish, lint results, and a signed preview_url (omitted when sample_data_json is set, so real data is never stored). Show the PNG to the user before publishing.')]
+#[Description('Render a saved version, or unsaved subject and HTML, with sample data. Sample values in the body are highlighted so you can see what the app fills in (variables=raw shows the {{ tags }} instead); sent mail never has the highlight. Returns a PNG of the email, the source HTML (what you would save) and the plain text, the content_hash to publish, lint results, and a signed preview_url (omitted when sample_data_json is set, so real data is never stored). Show the PNG to the user before publishing.')]
 class PreviewTemplateTool extends Tool
 {
     public function handle(Request $request, TemplateRegistry $registry, TemplateVersions $versions, TemplatePreviewer $previewer): Response|ResponseFactory
@@ -56,6 +57,11 @@ class PreviewTemplateTool extends Tool
         }
 
         $width = $request->get('width');
+        $variables = PreviewVariables::tryFrom((string) ($request->get('variables') ?? PreviewVariables::Highlighted->value));
+
+        if ($variables === null) {
+            return Response::error('variables must be "highlighted" or "raw".');
+        }
 
         try {
             $preview = $previewer->preview(
@@ -64,6 +70,7 @@ class PreviewTemplateTool extends Tool
                 $html,
                 $sampleData,
                 is_numeric($width) ? max(320, min(1200, (int) $width)) : null,
+                variables: $variables,
             );
         } catch (InvalidArgumentException $exception) {
             return Response::error($exception->getMessage());
@@ -74,6 +81,7 @@ class PreviewTemplateTool extends Tool
             'version' => $version?->number,
             'saved' => $version !== null,
             'content_hash' => $preview->contentHash,
+            'variables' => $variables->value,
             'subject' => $preview->rendered->subject,
             'preview_url' => $preview->url,
             'image' => $preview->png !== null ? 'attached' : 'unavailable: '.$preview->imageUnavailableReason,
@@ -82,7 +90,7 @@ class PreviewTemplateTool extends Tool
                 'warnings' => $preview->lint->warnings,
             ],
             'text' => $preview->rendered->text,
-            'html' => $preview->rendered->html,
+            'source_html' => $html,
         ];
 
         $responses = [Response::text((string) json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))];
@@ -102,6 +110,7 @@ class PreviewTemplateTool extends Tool
             'subject' => $schema->string()->description('Unsaved subject to render with html.'),
             'html' => $schema->string()->description('Unsaved full HTML document to render instead of a saved version.'),
             'sample_data_json' => $schema->string()->description('JSON object that overrides the key\'s sample variable values.'),
+            'variables' => $schema->string()->enum(['highlighted', 'raw'])->description('highlighted (default) shows sample values with a highlight; raw shows the {{ variable }} tags. Save the source HTML, never this rendered html.'),
             'width' => $schema->integer()->description('Viewport width in pixels, 320 to 1200. Use 375 for a phone preview. Defaults to 600.'),
         ];
     }

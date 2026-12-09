@@ -2,6 +2,8 @@
 
 namespace Tapp\FilamentMailBuilder\Rendering;
 
+use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
+
 /**
  * Turns a saved or draft template into what a recipient gets. The HTML is sent as written,
  * so the only change between preview and send is the variable values.
@@ -23,6 +25,24 @@ class HtmlRenderer
             subject: $this->interpolator->interpolate($subject, $data, escape: false),
             html: $html,
             text: $this->plainText($html),
+        );
+    }
+
+    /**
+     * Renders for a reviewer. The text part is built without the highlight, so it matches what a send produces. Variables in the body's text are wrapped in a highlight; variables in attributes, the
+     * head and the subject stay plain, because markup there would break the email or show up as text.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function preview(string $subject, string $html, array $data, PreviewVariables $variables): RenderedEmail
+    {
+        $shown = $this->neutralizeUrls($this->interpolator->highlight($html, $data, $variables));
+        $unmarked = $variables === PreviewVariables::Raw ? $html : $this->neutralizeUrls($this->interpolator->interpolate($html, $data, escape: true));
+
+        return new RenderedEmail(
+            subject: $variables === PreviewVariables::Raw ? $subject : $this->interpolator->interpolate($subject, $data, escape: false),
+            html: $shown,
+            text: $this->plainText($unmarked),
         );
     }
 

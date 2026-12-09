@@ -122,3 +122,26 @@ it('allows variables in quoted url attributes, alt text and text', function () {
 
     expect($result->errors)->toBe([]);
 });
+
+it('rejects preview highlight markup so a rendered preview cannot be saved', function () {
+    $html = withBody('<p><span data-mail-builder-variable="first_name">Alex</span></p>');
+
+    expect(implode("\n", lintWelcome($html)->errors))->toContain('preview highlight markup');
+});
+
+it('rejects braces that are not a valid variable tag', function (string $markup) {
+    $result = lintWelcome(withBody('<p>'.$markup.'</p>'));
+
+    expect($result->passes())->toBeFalse()
+        ->and(implode("\n", $result->errors))->toContain('not part of a valid variable tag');
+})->with(['{{ first-name }}', '{{name.first}}', '{{{ company }}}', '{{ company }', '{{ }}', '{{ 1st }}']);
+
+it('rejects a malformed tag in the subject', function () {
+    expect(implode("\n", lintWelcome(welcomeHtml(), 'Hi {{ first-name }}')->errors))->toContain('not part of a valid variable tag');
+});
+
+it('allows nested braces in css', function () {
+    $html = str_replace('</head>', '<style>@media screen{.a{color:red}}</style></head>', welcomeHtml());
+
+    expect(lintWelcome($html)->errors)->toBe([]);
+});

@@ -9,6 +9,7 @@ use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ListEmailTe
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ViewEmailTemplate;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\RelationManagers\VersionsRelationManager;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Preview\PreviewLinks;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\User;
 
@@ -46,7 +47,7 @@ it('shows the versions of a template', function () {
         ->assertOk()
         ->assertCanSeeTableRecords([$this->v1, $this->v2])
         ->mountAction(TestAction::make('preview')->table($this->v2))
-        ->assertMountedActionModalSee([$this->v2->content_hash, 'Welcome v2', 'Open in a new tab']);
+        ->assertMountedActionModalSee([$this->v2->content_hash, 'Welcome v2', 'Open in a new tab', 'Sample values', 'Variable tags', 'data-mail-builder-variable']);
 });
 
 it('publishes a version and rolls back to an older one from the admin', function () {
@@ -82,14 +83,31 @@ it('denies publishing when the app defines no gate', function () {
 });
 
 it('sandboxes the preview iframe so email scripts cannot run in the admin', function () {
+    $mode = ['subject' => 'Hi', 'html' => '<html><body><script>alert(1)</script></body></html>', 'text' => 'Hi', 'url' => null];
     $html = view('filament-mail-builder::filament.preview', [
-        'subject' => 'Hi',
-        'html' => '<html><body><script>alert(1)</script></body></html>',
-        'text' => 'Hi',
         'contentHash' => str_repeat('a', 64),
-        'url' => null,
+        'modes' => ['highlighted' => $mode, 'raw' => $mode],
     ])->render();
 
     expect($html)->toContain('sandbox="allow-same-origin"')
         ->and($html)->not->toContain('allow-scripts');
+});
+
+it('shows a version of a key the app no longer registers with its tags and no empty highlights', function () {
+    config()->set('filament-mail-builder.templates', []);
+
+    $modal = Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class])
+        ->mountAction(TestAction::make('preview')->table($this->v2));
+    $html = str_replace(['\\\\u003E', '\\\\u003C', '\\\\\\/'], ['>', '<', '/'], (fn (): string => $this->getMountedActionModalHtml())->call($modal));
+
+    expect($html)->toContain('>{{ first_name }}</span>')
+        ->and($html)->not->toContain('></span>');
+});
+
+it('renders the admin preview and its signed link once per open', function () {
+    $this->mock(PreviewLinks::class)->shouldReceive('create')->once()->andReturn('https://example.com/p');
+
+    Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class])
+        ->mountAction(TestAction::make('preview')->table($this->v2))
+        ->assertMountedActionModalSee(['Sample values', 'Variable tags']);
 });

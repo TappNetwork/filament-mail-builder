@@ -25,7 +25,7 @@ Mcp::web('/mcp/mail-builder', MailBuilderServer::class)
 | `get-guide-tool` | `key` (optional) | Markdown rules and skeleton, plus `theme`, `required_footer_html`, and `templates` (key, name, description, variables with sample values, published and latest version with hash) |
 | `get-template-tool` | `key`, `version` (optional, newest by default) | `version`, `status`, `content_hash`, `subject`, `html`, `note`, `history` |
 | `save-template-tool` | `key`, `subject`, `html`, `note` (optional) | `version`, `content_hash`, `status` (`draft` unless identical to the published version), `created`, `warnings`. Lint errors return a tool error and save nothing |
-| `preview-template-tool` | `key`, and `version` or unsaved `subject` plus `html`; `sample_data_json` and `width` (320 to 1200, default 600) optional | A PNG image part, plus `content_hash`, rendered `subject`, `html` and `text`, `preview_url` (signed, 30 minutes, omitted when `sample_data_json` is set), `lint` errors and warnings, and `image` (`attached` or why not) |
+| `preview-template-tool` | `key`, and `version` or unsaved `subject` plus `html`; `sample_data_json`, `variables` (`highlighted`, the default, or `raw`) and `width` (320 to 1200, default 600) optional | A PNG image part, plus `content_hash`, `variables`, rendered `subject`, the `source_html` you would save (never the highlighted render) and `text`, `preview_url` (signed, 30 minutes, omitted when `sample_data_json` is set), `lint` errors and warnings, and `image` (`attached` or why not) |
 | `publish-template-tool` | `key`, `version`, `content_hash` | `version`, `content_hash`, `status: published`, `published_at`. A hash mismatch returns a tool error |
 
 ## Abilities

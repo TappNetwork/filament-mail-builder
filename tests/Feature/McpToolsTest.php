@@ -71,10 +71,12 @@ it('previews a saved version as a png from the cloudflare driver', function () {
         ->assertStructuredContentPath('saved', true)
         ->assertStructuredContentPath('subject', 'Welcome, Alex')
         ->assertStructuredContentPath('image', 'attached')
-        ->assertSee('Hello Alex')
+        ->assertStructuredContentPath('variables', 'highlighted')
+        ->assertStructuredContentPath('text', fn (string $text): bool => str_contains($text, 'Hello Alex'))
+        ->assertDontSee('data-mail-builder-variable')
         ->assertSee('mail-builder/previews/');
 
-    Http::assertSent(fn ($request): bool => str_contains($request['html'], 'Hello Alex'));
+    Http::assertSent(fn ($request): bool => str_contains($request['html'], 'data-mail-builder-variable="first_name"'));
 });
 
 it('previews unsaved html without an image when no driver is configured', function () {
@@ -88,10 +90,41 @@ it('previews unsaved html without an image when no driver is configured', functi
         ->assertStructuredContentPath('saved', false)
         ->assertStructuredContentPath('version', null)
         ->assertStructuredContentPath('subject', 'Hi Sam <b>')
-        ->assertSee('Hello Sam &lt;b&gt;')
+        ->assertSee('Hello Sam')
+        ->assertDontSee('data-mail-builder-variable')
         ->assertSee('unavailable: No preview driver is configured');
 
     expect(app(TemplateVersions::class)->find('auth.welcome'))->toBeNull();
+});
+
+it('previews the raw variable tags when asked', function () {
+    MailBuilderServer::tool(PreviewTemplateTool::class, [
+        'key' => 'auth.welcome',
+        'subject' => 'Hi {{ first_name }}',
+        'html' => welcomeHtml(),
+        'variables' => 'raw',
+    ])
+        ->assertOk()
+        ->assertStructuredContentPath('variables', 'raw')
+        ->assertStructuredContentPath('subject', 'Hi {{ first_name }}')
+        ->assertStructuredContentPath('source_html', fn (string $html): bool => str_contains($html, 'Hello {{ first_name }}') && ! str_contains($html, 'data-mail-builder-variable'))
+        ->assertDontSee('Alex');
+});
+
+it('returns the source html an agent can save, never the highlighted render', function () {
+    MailBuilderServer::tool(PreviewTemplateTool::class, ['key' => 'auth.welcome', 'subject' => 'Hi', 'html' => welcomeHtml()])
+        ->assertOk()
+        ->assertStructuredContentPath('source_html', welcomeHtml())
+        ->assertDontSee('data-mail-builder-variable');
+});
+
+it('rejects an unknown variables mode', function () {
+    MailBuilderServer::tool(PreviewTemplateTool::class, [
+        'key' => 'auth.welcome',
+        'subject' => 'Hi',
+        'html' => welcomeHtml(),
+        'variables' => 'invisible',
+    ])->assertHasErrors();
 });
 
 it('reads a version with its history', function () {
