@@ -29,19 +29,20 @@ class HtmlRenderer
     }
 
     /**
-     * Renders for a reviewer. Variables in the body's text are wrapped in a highlight; variables in attributes, the
+     * Renders for a reviewer. The text part is built without the highlight, so it matches what a send produces. Variables in the body's text are wrapped in a highlight; variables in attributes, the
      * head and the subject stay plain, because markup there would break the email or show up as text.
      *
      * @param  array<string, mixed>  $data
      */
     public function preview(string $subject, string $html, array $data, PreviewVariables $variables): RenderedEmail
     {
-        $html = $this->neutralizeUrls($this->interpolator->highlight($html, $data, $variables));
+        $shown = $this->neutralizeUrls($this->interpolator->highlight($html, $data, $variables));
+        $unmarked = $variables === PreviewVariables::Raw ? $html : $this->neutralizeUrls($this->interpolator->interpolate($html, $data, escape: true));
 
         return new RenderedEmail(
             subject: $variables === PreviewVariables::Raw ? $subject : $this->interpolator->interpolate($subject, $data, escape: false),
-            html: $html,
-            text: $this->plainText($html),
+            html: $shown,
+            text: $this->plainText($unmarked),
         );
     }
 

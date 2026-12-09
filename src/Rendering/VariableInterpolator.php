@@ -8,6 +8,9 @@ class VariableInterpolator
 {
     public const PATTERN = '/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/';
 
+    /** A tag that is exactly one variable, not part of a longer run of braces such as {{{ name }}}. */
+    public const STRICT_PATTERN = '/(?<!\{)\{\{\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\}\}(?!\})/';
+
     public const HIGHLIGHT_ATTRIBUTE = 'data-mail-builder-variable';
 
     /** Translucent, so it reads on light and dark backgrounds and keeps the surrounding text color. */
@@ -31,7 +34,7 @@ class VariableInterpolator
         $close = strripos($html, '</body>');
         $end = $close === false || $close < $start ? strlen($html) : $close;
 
-        $parts = preg_split('#(<!--.*?-->|<style\b.*?</style\s*>|<script\b.*?</script\s*>|<textarea\b.*?</textarea\s*>|<title\b.*?</title\s*>|<[^>]*>)#is', substr($html, $start, $end - $start), -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+        $parts = preg_split('#(<!--.*?-->|<style\b.*?</style\s*>|<script\b.*?</script\s*>|<textarea\b.*?</textarea\s*>|<title\b.*?</title\s*>|<(?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+>)#is', substr($html, $start, $end - $start), -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
         $body = '';
 
         for ($i = 0, $count = count($parts); $i < $count; $i += 2) {
@@ -53,7 +56,7 @@ class VariableInterpolator
         return (string) preg_replace_callback(
             self::PATTERN,
             function (array $matches) use ($data, $mode): string {
-                $shown = $mode === PreviewVariables::Raw ? e($matches[0]) : $this->interpolate($matches[0], $data);
+                $shown = $mode === PreviewVariables::Raw || ! array_key_exists($matches[1], $data) ? e($matches[0]) : $this->interpolate($matches[0], $data);
 
                 return sprintf('<span %s="%s" style="%s">%s</span>', self::HIGHLIGHT_ATTRIBUTE, $matches[1], self::HIGHLIGHT_STYLE, $shown);
             },
@@ -81,6 +84,17 @@ class VariableInterpolator
             },
             $content
         );
+    }
+
+    /**
+     * True when a `{{` or `}}` is left once the valid variable tags (and CSS in <style>, where braces are normal) are removed.
+     */
+    public function hasMalformedTag(string $content): bool
+    {
+        $content = (string) preg_replace('#<style\b.*?</style\s*>#is', '', $content);
+        $content = (string) preg_replace(self::STRICT_PATTERN, '', $content);
+
+        return str_contains($content, '{{') || str_contains($content, '}}');
     }
 
     /**
