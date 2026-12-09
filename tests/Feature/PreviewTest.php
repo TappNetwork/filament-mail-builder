@@ -75,11 +75,12 @@ it('expires preview urls', function () {
 });
 
 it('shares a signed link only for the key\'s own sample data', function () {
+    fakeScreenshots();
     $definition = app(TemplateRegistry::class)->get('auth.welcome');
     $previewer = app(TemplatePreviewer::class);
 
-    $own = $previewer->preview($definition, 'Hi', welcomeHtml(), withImage: false);
-    $withOverrides = $previewer->preview($definition, 'Hi', welcomeHtml(), ['first_name' => 'Real Person Name'], withImage: false);
+    $own = $previewer->preview($definition, 'Hi', welcomeHtml());
+    $withOverrides = $previewer->preview($definition, 'Hi', welcomeHtml(), ['first_name' => 'Real Person Name']);
 
     expect($own->url)->not->toBeNull()
         ->and($withOverrides->url)->toBeNull()
