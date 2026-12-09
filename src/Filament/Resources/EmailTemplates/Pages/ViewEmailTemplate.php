@@ -11,6 +11,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
@@ -30,6 +31,13 @@ class ViewEmailTemplate extends ViewRecord
 
     #[Url]
     public ?int $version = null;
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        $this->version = $this->selectedVersion()?->number;
+    }
 
     public function getTitle(): string
     {
@@ -51,11 +59,15 @@ class ViewEmailTemplate extends ViewRecord
             ->label(fn (array $arguments): string => $this->isOlderThanLive($this->versionFromArguments($arguments)) ? 'Roll back to this' : 'Publish')
             ->icon('heroicon-o-rocket-launch')
             ->authorize(fn (): bool => Gate::allows((string) config('filament-mail-builder.authorization.publish', 'publishEmailTemplate'), $this->template()))
-            ->hidden(fn (array $arguments): bool => $this->isLive($this->versionFromArguments($arguments)))
+            ->hidden(fn (array $arguments): bool => ! $this->canPublish($this->versionFromArguments($arguments)))
             ->requiresConfirmation()
-            ->modalDescription(fn (array $arguments): string => "Recipients will get v{$this->versionFromArguments($arguments)->number} from now on.")
+            ->modalDescription(fn (array $arguments): string => 'Recipients will get v'.($this->versionFromArguments($arguments)?->number).' from now on.')
             ->action(function (array $arguments): void {
                 $version = $this->versionFromArguments($arguments);
+
+                if (! $this->canPublish($version)) {
+                    return;
+                }
 
                 try {
                     app(TemplateVersions::class)->publish($this->template()->key, $version->number, (string) ($arguments['hash'] ?? ''));
@@ -66,6 +78,7 @@ class ViewEmailTemplate extends ViewRecord
                 }
 
                 $this->template()->refresh();
+                unset($this->versions);
 
                 Notification::make()
                     ->title("v{$version->number} is live")
@@ -82,7 +95,7 @@ class ViewEmailTemplate extends ViewRecord
         $selected = $this->selectedVersion();
 
         return [
-            'versions' => $this->versions()->map(fn (EmailTemplateVersion $version): array => [
+            'versions' => $this->versions->map(fn (EmailTemplateVersion $version): array => [
                 'number' => $version->number,
                 'label' => "v{$version->number} · {$this->statusOf($version)}",
             ])->all(),
@@ -96,18 +109,17 @@ class ViewEmailTemplate extends ViewRecord
     /**
      * @return Collection<int, EmailTemplateVersion>
      */
-    protected function versions(): Collection
+    #[Computed]
+    public function versions(): Collection
     {
-        return $this->template()->versions()->orderByDesc('number')->get();
+        return $this->template()->versions()->get();
     }
 
     protected function selectedVersion(): ?EmailTemplateVersion
     {
-        $versions = $this->versions();
-
-        return $versions->firstWhere('number', $this->version)
-            ?? $versions->firstWhere('id', $this->template()->published_version_id)
-            ?? $versions->first();
+        return $this->versions->firstWhere('number', $this->version)
+            ?? $this->versions->firstWhere('id', $this->template()->published_version_id)
+            ?? $this->versions->first();
     }
 
     /**
@@ -133,9 +145,14 @@ class ViewEmailTemplate extends ViewRecord
     /**
      * @param  array<string, mixed>  $arguments
      */
-    protected function versionFromArguments(array $arguments): EmailTemplateVersion
+    protected function versionFromArguments(array $arguments): ?EmailTemplateVersion
     {
-        return $this->template()->versions()->where('number', (int) ($arguments['version'] ?? 0))->firstOrFail();
+        return $this->versions->firstWhere('number', (int) ($arguments['version'] ?? 0));
+    }
+
+    protected function canPublish(?EmailTemplateVersion $version): bool
+    {
+        return $version !== null && ! $this->isLive($version);
     }
 
     protected function statusOf(EmailTemplateVersion $version): string
@@ -152,11 +169,11 @@ class ViewEmailTemplate extends ViewRecord
         return $this->template()->published_version_id === $version->id;
     }
 
-    protected function isOlderThanLive(EmailTemplateVersion $version): bool
+    protected function isOlderThanLive(?EmailTemplateVersion $version): bool
     {
-        $published = $this->template()->publishedVersion;
+        $live = $this->versions->firstWhere('id', $this->template()->published_version_id);
 
-        return $published !== null && $version->number < $published->number;
+        return $version !== null && $live !== null && $version->number < $live->number;
     }
 
     protected function template(): EmailTemplate

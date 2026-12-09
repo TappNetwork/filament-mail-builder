@@ -77,7 +77,7 @@ class EmailTemplateResource extends Resource
     {
         $timezone = config('filament-mail-builder.display_timezone');
 
-        return is_string($timezone) && $timezone !== '' ? $timezone : (string) config('app.timezone');
+        return is_string($timezone) && in_array($timezone, timezone_identifiers_list(), true) ? $timezone : (string) config('app.timezone');
     }
 
     protected static function descriptionOf(EmailTemplate $template): ?string
