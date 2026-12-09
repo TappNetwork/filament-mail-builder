@@ -1,0 +1,140 @@
+<?php
+
+namespace Tapp\FilamentMailBuilder\Templates;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use Tapp\FilamentMailBuilder\Linting\HtmlLinter;
+use Tapp\FilamentMailBuilder\Linting\LintFailed;
+use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
+use Tapp\FilamentMailBuilder\Rendering\ContentHash;
+
+/**
+ * Saving only ever adds a draft version. Publishing moves the template's pointer, and only to the exact
+ * content the caller approved.
+ */
+class TemplateVersions
+{
+    protected const SAVE_ATTEMPTS = 5;
+
+    public function __construct(
+        protected TemplateRegistry $registry,
+        protected HtmlLinter $linter,
+    ) {}
+
+    /**
+     * @throws LintFailed
+     */
+    public function save(string $key, string $subject, string $html, ?string $note = null, ?int $createdById = null): SavedVersion
+    {
+        $definition = $this->registry->get($key);
+        $subject = ContentHash::normalize($subject);
+        $html = ContentHash::normalize($html);
+
+        $lint = $this->linter->lint($definition, $subject, $html);
+
+        if (! $lint->passes()) {
+            throw new LintFailed($lint);
+        }
+
+        $hash = ContentHash::of($subject, $html);
+
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->store($definition, $subject, $html, $hash, $note, $createdById, $lint->warnings);
+            } catch (UniqueConstraintViolationException $exception) {
+                if ($attempt >= self::SAVE_ATTEMPTS) {
+                    throw $exception;
+                }
+            }
+        }
+    }
+
+    /**
+     * One insert, no wrapping transaction, so a lost race on the version number or template key fails cleanly and
+     * save() can read the new maximum and try again.
+     *
+     * @param  list<string>  $warnings
+     */
+    protected function store(TemplateDefinition $definition, string $subject, string $html, string $hash, ?string $note, ?int $createdById, array $warnings): SavedVersion
+    {
+        $template = EmailTemplate::query()->firstOrCreate(['key' => $definition->key], ['name' => $definition->name]);
+
+        $existing = $this->versionsOf($template)->where('content_hash', $hash)->first();
+
+        if ($existing) {
+            return new SavedVersion($existing, created: false, warnings: $warnings);
+        }
+
+        $version = $template->versions()->create([
+            'number' => (int) $this->versionsOf($template)->max('number') + 1,
+            'subject' => $subject,
+            'html' => $html,
+            'content_hash' => $hash,
+            'note' => $note,
+            'created_by_id' => $createdById,
+        ]);
+
+        return new SavedVersion($version, created: true, warnings: $warnings);
+    }
+
+    /**
+     * Publishing an older version is how a rollback works.
+     */
+    public function publish(string $key, int $number, string $expectedHash): EmailTemplateVersion
+    {
+        $version = $this->find($key, $number)
+            ?? throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
+
+        $actualHash = ContentHash::of($version->subject, $version->html);
+
+        if (! hash_equals($actualHash, strtolower(trim($expectedHash)))) {
+            throw new InvalidArgumentException(
+                "Version {$number} of [{$key}] has content_hash {$actualHash}, not {$expectedHash}. Preview it again and publish the hash that was approved."
+            );
+        }
+
+        return DB::transaction(function () use ($version): EmailTemplateVersion {
+            $version->template->forceFill(['published_version_id' => $version->id])->save();
+            $version->forceFill(['published_at' => now()])->save();
+
+            return $version;
+        });
+    }
+
+    /**
+     * The given version number, or the newest version when no number is given.
+     */
+    public function find(string $key, ?int $number = null): ?EmailTemplateVersion
+    {
+        $template = EmailTemplate::query()->where('key', $key)->first();
+
+        if (! $template) {
+            return null;
+        }
+
+        return $this->versionsOf($template)
+            ->when($number !== null, fn ($query) => $query->where('number', $number))
+            ->orderByDesc('number')
+            ->first()
+            ?->setRelation('template', $template);
+    }
+
+    public function published(string $key): ?EmailTemplateVersion
+    {
+        $template = EmailTemplate::query()->with('publishedVersion')->where('key', $key)->first();
+
+        return $template?->publishedVersion?->setRelation('template', $template);
+    }
+
+    /**
+     * @return Builder<EmailTemplateVersion>
+     */
+    protected function versionsOf(EmailTemplate $template): Builder
+    {
+        return EmailTemplateVersion::query()->where('email_template_id', $template->id);
+    }
+}

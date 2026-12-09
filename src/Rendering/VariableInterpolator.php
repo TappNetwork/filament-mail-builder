@@ -4,29 +4,37 @@ namespace Tapp\FilamentMailBuilder\Rendering;
 
 class VariableInterpolator
 {
+    public const PATTERN = '/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/';
+
     /**
      * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $defaults
      */
-    public function interpolate(string $content, array $data, array $defaults = [], bool $escape = true): string
+    public function interpolate(string $content, array $data, bool $escape = true): string
     {
         return (string) preg_replace_callback(
-            '/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/',
-            function (array $matches) use ($data, $defaults, $escape): string {
-                $name = $matches[1];
-                $value = $data[$name] ?? $defaults[$name] ?? '';
+            self::PATTERN,
+            function (array $matches) use ($data, $escape): string {
+                $value = $data[$matches[1]] ?? '';
 
-                if (is_bool($value)) {
-                    $value = $value ? '1' : '0';
-                } elseif (is_scalar($value) || $value === null) {
-                    $value = (string) ($value ?? '');
-                } else {
-                    $value = '';
-                }
+                $value = match (true) {
+                    is_bool($value) => $value ? '1' : '0',
+                    is_scalar($value) => (string) $value,
+                    default => '',
+                };
 
                 return $escape ? e($value) : $value;
             },
             $content
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function names(string $content): array
+    {
+        preg_match_all(self::PATTERN, $content, $matches);
+
+        return array_values(array_unique($matches[1]));
     }
 }

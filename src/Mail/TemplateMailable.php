@@ -7,43 +7,41 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
-use Tapp\FilamentMailBuilder\Models\EmailTemplate;
-use Tapp\FilamentMailBuilder\Rendering\TemplateRenderer;
+use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
+use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
+use Tapp\FilamentMailBuilder\Rendering\RenderedEmail;
 
 class TemplateMailable extends Mailable
 {
     use Queueable;
     use SerializesModels;
 
-    /**
-     * @var array{subject: string, preview_text: string, html: string, text: string}
-     */
-    public array $rendered;
+    public RenderedEmail $rendered;
 
     /**
      * @param  array<string, mixed>  $data
      */
     public function __construct(
-        public EmailTemplate $template,
+        public EmailTemplateVersion $version,
         public array $data = [],
     ) {
-        $this->rendered = app(TemplateRenderer::class)->render($template, $data);
+        $this->rendered = app(HtmlRenderer::class)->render($version->subject, $version->html, $data);
     }
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: $this->rendered['subject'],
+            subject: $this->rendered->subject,
         );
     }
 
     public function content(): Content
     {
         return new Content(
-            htmlString: $this->rendered['html'],
+            htmlString: $this->rendered->html,
             text: 'filament-mail-builder::mail.text',
             with: [
-                'textBody' => $this->rendered['text'],
+                'textBody' => $this->rendered->text,
             ],
         );
     }

@@ -52,31 +52,6 @@ class ThemeRepository
     }
 
     /**
-     * @param  array<string, mixed>  $overrides
-     * @return array<string, mixed>
-     */
-    public function update(array $overrides): array
-    {
-        $validation = ThemeSchema::validate($overrides);
-
-        if (! $validation['valid']) {
-            throw new \InvalidArgumentException(implode(' ', $validation['errors']));
-        }
-
-        $record = MailBuilderTheme::query()->first();
-
-        if (! $record) {
-            $record = new MailBuilderTheme;
-        }
-
-        $settings = array_merge($this->stored(), $validation['theme']);
-        $record->settings = $settings;
-        $record->save();
-
-        return $this->resolved();
-    }
-
-    /**
      * Replace stored theme entirely (missing keys fall back to config on resolve).
      *
      * @param  array<string, mixed>  $theme

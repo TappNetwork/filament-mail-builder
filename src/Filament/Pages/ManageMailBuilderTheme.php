@@ -24,7 +24,7 @@ use UnitEnum;
  */
 class ManageMailBuilderTheme extends Page
 {
-    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedSwatch;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSwatch;
 
     protected static ?string $navigationLabel = 'Brand theme';
 
@@ -39,7 +39,7 @@ class ManageMailBuilderTheme extends Page
      */
     public ?array $data = [];
 
-    public static function getNavigationGroup(): string | UnitEnum | null
+    public static function getNavigationGroup(): string|UnitEnum|null
     {
         return config('filament-mail-builder.navigation_group', 'Mail');
     }
@@ -85,12 +85,12 @@ class ManageMailBuilderTheme extends Page
                         TextInput::make('logo_alt')->label('Logo alt'),
                         TextInput::make('logo_width')->numeric()->minValue(1)->maxValue(600),
                     ]),
-                Section::make('Brand footer')
+                Section::make('Required footer')
                     ->schema([
                         Textarea::make('footer_html')
                             ->label('Footer HTML')
                             ->rows(3)
-                            ->helperText('Appended to every rendered email. Supports {{ variables }}.'),
+                            ->helperText('Required in every template. Agents copy it into their HTML, and the linter rejects HTML without its text.'),
                     ]),
             ]);
     }

@@ -13,7 +13,7 @@ it('falls back to config theme values when nothing is stored', function () {
 });
 
 it('merges stored theme overrides over config defaults', function () {
-    app(ThemeRepository::class)->update([
+    app(ThemeRepository::class)->replace([
         'button_background' => '#be123c',
         'logo_url' => 'https://cdn.example.com/logo.png',
     ]);
