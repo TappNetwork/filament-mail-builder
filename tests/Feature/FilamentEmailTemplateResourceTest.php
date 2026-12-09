@@ -47,7 +47,21 @@ it('shows the versions of a template', function () {
         ->assertOk()
         ->assertCanSeeTableRecords([$this->v1, $this->v2])
         ->mountAction(TestAction::make('preview')->table($this->v2))
-        ->assertMountedActionModalSee([$this->v2->content_hash, 'Welcome v2', 'Open in a new tab', 'Sample values', 'Variable tags', 'data-mail-builder-variable']);
+        ->assertMountedActionModalSee(['Welcome v2', 'Sample values', 'Variable tags', 'data-mail-builder-variable'])
+        ->assertMountedActionModalDontSee([$this->v2->content_hash, 'auth.welcome', 'Plain text', 'Open in a new tab']);
+});
+
+it('marks the live version in the versions table and keeps the hash out of it', function () {
+    app(TemplateVersions::class)->publish('auth.welcome', 2, $this->v2->content_hash);
+    $this->template->refresh();
+
+    Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class])
+        ->assertTableColumnStateSet('status', 'Live', $this->v2)
+        ->assertTableColumnStateSet('status', 'Draft', $this->v1)
+        ->assertTableColumnExists('note')
+        ->assertTableColumnExists('created_at')
+        ->assertTableColumnDoesNotExist('content_hash')
+        ->assertTableColumnDoesNotExist('published_at');
 });
 
 it('publishes a version and rolls back to an older one from the admin', function () {
@@ -83,9 +97,8 @@ it('denies publishing when the app defines no gate', function () {
 });
 
 it('sandboxes the preview iframe so email scripts cannot run in the admin', function () {
-    $mode = ['subject' => 'Hi', 'html' => '<html><body><script>alert(1)</script></body></html>', 'text' => 'Hi', 'url' => null];
+    $mode = ['subject' => 'Hi', 'html' => '<html><body><script>alert(1)</script></body></html>'];
     $html = view('filament-mail-builder::filament.preview', [
-        'contentHash' => str_repeat('a', 64),
         'modes' => ['highlighted' => $mode, 'raw' => $mode],
     ])->render();
 
@@ -104,8 +117,8 @@ it('shows a version of a key the app no longer registers with its tags and no em
         ->and($html)->not->toContain('></span>');
 });
 
-it('renders the admin preview and its signed link once per open', function () {
-    $this->mock(PreviewLinks::class)->shouldReceive('create')->once()->andReturn('https://example.com/p');
+it('previews in the admin without caching a shareable copy of the email', function () {
+    $this->mock(PreviewLinks::class)->shouldNotReceive('create');
 
     Livewire::test(VersionsRelationManager::class, ['ownerRecord' => $this->template, 'pageClass' => ViewEmailTemplate::class])
         ->mountAction(TestAction::make('preview')->table($this->v2))
