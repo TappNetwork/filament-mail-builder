@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\Gate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
 use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
-use Tapp\FilamentMailBuilder\Preview\TemplatePreview;
 use Tapp\FilamentMailBuilder\Preview\TemplatePreviewer;
+use Tapp\FilamentMailBuilder\Rendering\ContentHash;
+use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
 use Tapp\FilamentMailBuilder\Templates\TemplateDefinition;
 use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
@@ -24,6 +25,9 @@ class VersionsRelationManager extends RelationManager
     protected static string $relationship = 'versions';
 
     protected static ?string $title = 'Versions';
+
+    /** @var array<int|string, View> */
+    protected array $previews = [];
 
     public function isReadOnly(): bool
     {
@@ -89,26 +93,27 @@ class VersionsRelationManager extends RelationManager
             ]);
     }
 
+    /**
+     * One render and one signed link per version per request. The raw view reuses the same sample data without a second link.
+     */
     protected function previewView(EmailTemplateVersion $version): View
+    {
+        return $this->previews[$version->getKey()] ??= $this->buildPreview($version);
+    }
+
+    protected function buildPreview(EmailTemplateVersion $version): View
     {
         $registry = app(TemplateRegistry::class);
         $owner = $this->owner();
         $definition = $registry->has($owner->key) ? $registry->get($owner->key) : new TemplateDefinition($owner->key, $owner->name, '', []);
-        $render = fn (PreviewVariables $variables): TemplatePreview => app(TemplatePreviewer::class)->preview(
-            $definition,
-            $version->subject,
-            $version->html,
-            withImage: false,
-            variables: $variables,
-        );
-        $highlighted = $render(PreviewVariables::Highlighted);
-        $raw = $render(PreviewVariables::Raw);
+        $highlighted = app(TemplatePreviewer::class)->preview($definition, $version->subject, $version->html, withImage: false);
+        $raw = app(HtmlRenderer::class)->preview(ContentHash::normalize($version->subject), ContentHash::normalize($version->html), $definition->sampleData(), PreviewVariables::Raw);
 
         return view('filament-mail-builder::filament.preview', [
             'contentHash' => $highlighted->contentHash,
             'modes' => [
                 'highlighted' => ['subject' => $highlighted->rendered->subject, 'html' => $highlighted->rendered->html, 'text' => $highlighted->rendered->text, 'url' => $highlighted->url],
-                'raw' => ['subject' => $raw->rendered->subject, 'html' => $raw->rendered->html, 'text' => $raw->rendered->text, 'url' => $raw->url],
+                'raw' => ['subject' => $raw->subject, 'html' => $raw->html, 'text' => $raw->text, 'url' => $highlighted->url],
             ],
         ]);
     }
