@@ -29,7 +29,6 @@ class TemplatePreviewer
         string $html,
         array $sampleData = [],
         ?int $width = null,
-        bool $withImage = true,
         PreviewVariables $variables = PreviewVariables::Highlighted,
     ): TemplatePreview {
         $subject = ContentHash::normalize($subject);
@@ -39,12 +38,10 @@ class TemplatePreviewer
         $png = null;
         $reason = null;
 
-        if ($withImage) {
-            try {
-                $png = $this->screenshots->png($rendered->html, $width);
-            } catch (PreviewUnavailable $exception) {
-                $reason = $exception->getMessage();
-            }
+        try {
+            $png = $this->screenshots->png($rendered->html, $width);
+        } catch (PreviewUnavailable $exception) {
+            $reason = $exception->getMessage();
         }
 
         return new TemplatePreview(

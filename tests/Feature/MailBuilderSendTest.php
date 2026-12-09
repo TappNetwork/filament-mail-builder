@@ -95,12 +95,13 @@ it('puts the subject on the wire as written, without html escaping', function ()
 
 it('sends plain values with no preview highlight or variable markers', function () {
     publishWelcome();
+    fakeScreenshots();
     $template = new WelcomeEmail('Jordan', 'Acme Health', 'https://example.com/app');
 
     MailBuilder::send($template, 'jordan@example.com');
 
     $message = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
-    $preview = app(TemplatePreviewer::class)->preview(app(TemplateRegistry::class)->get('auth.welcome'), 'Welcome {{ first_name }}', welcomeHtml(), withImage: false);
+    $preview = app(TemplatePreviewer::class)->preview(app(TemplateRegistry::class)->get('auth.welcome'), 'Welcome {{ first_name }}', welcomeHtml());
 
     expect($preview->rendered->html)->toContain(VariableInterpolator::HIGHLIGHT_ATTRIBUTE)
         ->and($message->getHtmlBody())->toContain('Hello Jordan')

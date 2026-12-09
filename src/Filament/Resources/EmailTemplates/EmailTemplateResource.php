@@ -6,13 +6,15 @@ use BackedEnum;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\FontFamily;
+use Filament\Support\Enums\TextSize;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ListEmailTemplates;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ViewEmailTemplate;
-use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\RelationManagers\VersionsRelationManager;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Tables\EmailTemplatesTable;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use UnitEnum;
 
 /**
@@ -21,6 +23,8 @@ use UnitEnum;
 class EmailTemplateResource extends Resource
 {
     protected static ?string $model = EmailTemplate::class;
+
+    public const DATE_TIME_FORMAT = 'M j, Y g:i A T';
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -54,21 +58,37 @@ class EmailTemplateResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return $schema
-            ->columns(3)
+            ->columns(1)
             ->components([
-                TextEntry::make('key')->copyable(),
-                TextEntry::make('name'),
-                TextEntry::make('publishedVersion.number')
-                    ->label('Published version')
-                    ->placeholder('Not published. The app sends its fallback email.'),
+                TextEntry::make('description')
+                    ->hiddenLabel()
+                    ->state(fn (EmailTemplate $record): ?string => static::descriptionOf($record))
+                    ->placeholder('The app no longer sends this email.'),
+                TextEntry::make('key')
+                    ->hiddenLabel()
+                    ->fontFamily(FontFamily::Mono)
+                    ->size(TextSize::ExtraSmall)
+                    ->color('gray')
+                    ->copyable(),
             ]);
     }
 
-    public static function getRelations(): array
+    public static function displayTimezone(): string
     {
-        return [
-            VersionsRelationManager::class,
-        ];
+        $timezone = config('filament-mail-builder.display_timezone');
+
+        return is_string($timezone) && $timezone !== '' ? $timezone : (string) config('app.timezone');
+    }
+
+    protected static function descriptionOf(EmailTemplate $template): ?string
+    {
+        $registry = app(TemplateRegistry::class);
+
+        if (! $registry->has($template->key)) {
+            return null;
+        }
+
+        return $registry->get($template->key)->description ?: null;
     }
 
     public static function table(Table $table): Table

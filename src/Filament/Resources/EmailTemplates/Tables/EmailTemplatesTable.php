@@ -5,6 +5,7 @@ namespace Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Tables;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
 
 class EmailTemplatesTable
 {
@@ -28,7 +29,7 @@ class EmailTemplatesTable
                     ->label('Latest')
                     ->formatStateUsing(fn (int $state): string => "v{$state}"),
                 TextColumn::make('updated_at')
-                    ->dateTime()
+                    ->dateTime(EmailTemplateResource::DATE_TIME_FORMAT, EmailTemplateResource::displayTimezone())
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
