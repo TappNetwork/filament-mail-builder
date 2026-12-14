@@ -4,6 +4,7 @@ namespace Tapp\FilamentMailBuilder\Filament\Pages;
 
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -111,9 +112,14 @@ class ManageMailBuilderTheme extends Page
     /**
      * Required and min/max come from ThemeSchema, the same rules save-theme-tool gets, so the two cannot drift.
      */
-    protected static function field(string $key): TextInput
+    protected static function field(string $key): TextInput|ColorPicker
     {
         $rules = ThemeSchema::definition()[$key];
+
+        if ($rules['hex'] ?? false) {
+            return ColorPicker::make($key)->hex()->required($rules['required'] ?? false);
+        }
+
         $field = TextInput::make($key)->required($rules['required'] ?? false);
 
         if ($rules['type'] === 'integer') {

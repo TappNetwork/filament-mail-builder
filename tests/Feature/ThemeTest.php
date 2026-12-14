@@ -1,5 +1,6 @@
 <?php
 
+use Filament\Forms\Components\ColorPicker;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Tapp\FilamentMailBuilder\Filament\Pages\ManageMailBuilderTheme;
@@ -9,6 +10,7 @@ use Tapp\FilamentMailBuilder\Mcp\Tools\GetThemeTool;
 use Tapp\FilamentMailBuilder\Mcp\Tools\SaveTemplateTool;
 use Tapp\FilamentMailBuilder\Mcp\Tools\SaveThemeTool;
 use Tapp\FilamentMailBuilder\Support\ThemeRepository;
+use Tapp\FilamentMailBuilder\Support\ThemeSchema;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\TokenUser;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\User;
 
@@ -102,6 +104,17 @@ describe('Brand theme page', function () {
             ->assertNotified('Brand theme saved');
 
         expect(app(ThemeRepository::class)->resolved())->toMatchArray(['button_background' => '#0f766e', 'footer_html' => '<p>Sent by Acme Health.</p>']);
+    });
+
+    it('edits every color with a color picker', function () {
+        $colors = collect(ThemeSchema::definition())->filter(fn (array $rule): bool => $rule['hex'] ?? false)->keys();
+
+        expect($colors)->not->toBeEmpty();
+
+        $component = Livewire::test(ManageMailBuilderTheme::class);
+        foreach ($colors as $key) {
+            $component->assertFormFieldExists($key, 'form', fn ($field): bool => $field instanceof ColorPicker);
+        }
     });
 
     it('shows what an agent saved', function () {

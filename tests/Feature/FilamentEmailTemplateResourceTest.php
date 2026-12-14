@@ -186,6 +186,19 @@ it('falls back to the app timezone when display_timezone is not a timezone', fun
     viewTemplate()->assertOk()->assertSee('Saved Dec 9, 2026 5:35 PM UTC');
 });
 
+it('flips the preview with one switch and labels the change note', function () {
+    app(TemplateVersions::class)->save('auth.welcome', 'Welcome v3', welcomeHtml(), 'Tighter intro');
+
+    viewTemplate()
+        ->assertSeeHtml('role="switch"')
+        ->assertDontSeeHtml('aria-pressed')
+        ->assertSee('Note: Tighter intro');
+});
+
+it('measures the preview from the collapsed iframe so its height cannot grow', function () {
+    expect(file_get_contents(__DIR__.'/../../resources/views/filament/preview.blade.php'))->toContain("frame.style.height = '0px';");
+});
+
 it('says so when a template has no versions', function () {
     $empty = EmailTemplate::query()->create(['key' => 'auth.empty', 'name' => 'Empty']);
 

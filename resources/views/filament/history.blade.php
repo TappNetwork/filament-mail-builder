@@ -12,7 +12,7 @@
                         <span>Saved {{ $item['saved'] }}</span>
                         @if (filled($item['note']))
                             <span aria-hidden="true">·</span>
-                            <span>{{ $item['note'] }}</span>
+                            <span>Note: {{ $item['note'] }}</span>
                         @endif
                         <span style="margin-left:auto;">
                             @if ($selected && $selected['number'] === $item['number'])
