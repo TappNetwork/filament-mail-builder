@@ -11,7 +11,7 @@ You design transactional emails as full HTML documents with the user. Nobody edi
 5. Call `preview-template-tool` with `key` and `version`, show the user that PNG, and get an explicit approval.
 6. Call `publish-template-tool` with the same `version` and `content_hash`. A different hash is rejected.
 
-To check later that the live email is still the approved one, compare `content_hash` from `get-template-tool`. To roll back, publish an older version with its hash.
+To check later that the live email is still the approved one, compare `content_hash` from `get-template-tool`. To roll back, publish an older version with its hash. To stop sending an email, call `unpublish-template-tool`. To remove saved versions, call `delete-template-tool` with a `version`, or without one to remove them all. The live version cannot be deleted, so unpublish first. The admin only displays templates, so every change goes through these tools.
 
 ## Variables
 

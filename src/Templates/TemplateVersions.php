@@ -106,6 +106,66 @@ class TemplateVersions
     }
 
     /**
+     * Stops sending the template without losing any version. Returns the version that was live, or null when none was.
+     */
+    public function unpublish(string $key): ?EmailTemplateVersion
+    {
+        $template = $this->templateOrFail($key);
+        $live = $template->publishedVersion;
+
+        if ($live !== null) {
+            $template->forceFill(['published_version_id' => null])->save();
+        }
+
+        return $live;
+    }
+
+    /**
+     * Returns how many versions the template has left. The template goes with its last version.
+     */
+    public function deleteVersion(string $key, int $number): int
+    {
+        $template = $this->templateOrFail($key);
+        $version = $this->versionsOf($template)->where('number', $number)->first()
+            ?? throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
+
+        if ($template->published_version_id === $version->id) {
+            throw new InvalidArgumentException("Version {$number} of [{$key}] is live. Unpublish the template or publish another version first.");
+        }
+
+        return DB::transaction(function () use ($template, $version): int {
+            $version->delete();
+            $remaining = $this->versionsOf($template)->count();
+
+            if ($remaining === 0) {
+                $template->delete();
+            }
+
+            return $remaining;
+        });
+    }
+
+    public function deleteTemplate(string $key): void
+    {
+        $template = $this->templateOrFail($key);
+
+        if ($template->published_version_id !== null) {
+            throw new InvalidArgumentException("Email template [{$key}] is live. Unpublish it first.");
+        }
+
+        DB::transaction(function () use ($template): void {
+            $this->versionsOf($template)->delete();
+            $template->delete();
+        });
+    }
+
+    protected function templateOrFail(string $key): EmailTemplate
+    {
+        return EmailTemplate::query()->where('key', $key)->first()
+            ?? throw new InvalidArgumentException("Email template [{$key}] has no saved versions.");
+    }
+
+    /**
      * The given version number, or the newest version when no number is given.
      */
     public function find(string $key, ?int $number = null): ?EmailTemplateVersion
