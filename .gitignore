@@ -13,3 +13,6 @@ composer.lock
 /tmp
 /vendor-bin
 auth.json
+/public
+/artisan
+/deploy-env.php
