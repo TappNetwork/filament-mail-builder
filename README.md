@@ -92,7 +92,7 @@ Sending reads only the published version. `data()` must return exactly the decla
 - Versions are immutable. Deleting the newest version frees its number for the next save.
 - The Filament resource is display only. It lists templates, previews what is live and the latest draft when it differs, and previews any version in the history. It has no editor and no publish button.
 - Agents do every write over MCP. A template key comes from a registered class, so create is the first `save-template-tool` call for that key, update is a new saved version, and delete removes saved versions with `delete-template-tool`. `unpublish-template-tool` stops sending an email without deleting anything. The live version cannot be deleted.
-- `publish-template-tool` and `unpublish-template-tool` need a Sanctum token with the `mail-builder:publish` ability (`filament-mail-builder.mcp.publish_ability`). A wildcard token, a session user, or a token with only the tool-name ability is refused.
+- `publish-template-tool`, `unpublish-template-tool`, and `delete-template-tool` for a version that was ever published or for a whole template need a Sanctum token with the `mail-builder:publish` ability. A designer token can still delete drafts that were never published (`filament-mail-builder.mcp.publish_ability`). A wildcard token, a session user, or a token with only the tool-name ability is refused.
 
 ## Lint
 
@@ -116,6 +116,12 @@ See [docs/mcp.md](docs/mcp.md). The local server handle defaults to `mail-builde
 ```bash
 php artisan mcp:start mail-builder
 ```
+
+## Upgrading from 0.2
+
+- The admin no longer publishes or rolls back. Publishing, rolling back and unpublishing go through MCP with a publisher Sanctum token that carries `mail-builder:publish`.
+- Remove the `publishEmailTemplate` gate from your app and the `authorization` block (`authorization.publish`) from a published `config/filament-mail-builder.php`. Nothing reads them anymore.
+- If you published the package views, delete `resources/views/vendor/filament-mail-builder/filament/version.blade.php`. The template page now uses `current.blade.php` and `history.blade.php`, so the old override is unused.
 
 ## Try it locally
 

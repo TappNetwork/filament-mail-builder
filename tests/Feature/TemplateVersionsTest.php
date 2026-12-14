@@ -80,7 +80,7 @@ it('refuses to publish content that no longer matches its stored hash', function
     expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse();
 });
 
-it('retries when a concurrent save takes the next version number', function () {
+it('retries after a unique violation on the version number and keeps nothing from the failed attempt', function () {
     $versions = app(TemplateVersions::class);
     $versions->save('auth.welcome', 'First', welcomeHtml());
     $templateId = EmailTemplate::query()->where('key', 'auth.welcome')->value('id');
@@ -105,7 +105,10 @@ it('retries when a concurrent save takes the next version number', function () {
 
     $saved = $versions->save('auth.welcome', 'Second', welcomeHtml());
 
+    // The competing row was written inside the failed attempt's transaction, so it rolled back with it.
     expect($saved->created)->toBeTrue()
-        ->and($saved->version->number)->toBe(3)
-        ->and(EmailTemplateVersion::query()->count())->toBe(3);
+        ->and($raced)->toBeTrue()
+        ->and($saved->version->subject)->toBe('Second')
+        ->and($saved->version->number)->toBe(2)
+        ->and(EmailTemplateVersion::query()->orderBy('number')->pluck('subject')->all())->toBe(['First', 'Second']);
 });

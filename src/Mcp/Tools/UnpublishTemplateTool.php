@@ -21,7 +21,7 @@ class UnpublishTemplateTool extends Tool
 
     public function handle(Request $request, TemplateVersions $versions): Response|ResponseFactory
     {
-        if ($denied = $this->publishAbilityError($request, 'unpublish')) {
+        if ($denied = $this->publishAbilityError($request, 'unpublish', 'Unpublishing')) {
             return $denied;
         }
 

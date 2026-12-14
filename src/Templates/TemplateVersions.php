@@ -42,31 +42,40 @@ class TemplateVersions
 
         $hash = ContentHash::of($subject, $html);
 
-        for ($attempt = 1; ; $attempt++) {
+        for ($attempt = 1; $attempt <= self::SAVE_ATTEMPTS; $attempt++) {
             try {
-                return $this->store($definition, $subject, $html, $hash, $note, $createdById, $lint->warnings);
-            } catch (UniqueConstraintViolationException $exception) {
-                if ($attempt >= self::SAVE_ATTEMPTS) {
-                    throw $exception;
-                }
+                $saved = DB::transaction(fn (): ?SavedVersion => $this->store($definition, $subject, $html, $hash, $note, $createdById, $lint->warnings));
+            } catch (UniqueConstraintViolationException) {
+                continue;
+            }
+
+            if ($saved !== null) {
+                return $saved;
             }
         }
+
+        throw new InvalidArgumentException("Email template [{$key}] is being changed by another request. Save again.");
     }
 
     /**
-     * One insert, no wrapping transaction, so a lost race on the version number or template key fails cleanly and
-     * save() can read the new maximum and try again.
+     * Runs in its own transaction. A lost race on the version number or template key throws a unique violation, and a
+     * delete that removed the template first returns null, so save() reads fresh state and tries again.
      *
      * @param  list<string>  $warnings
      */
-    protected function store(TemplateDefinition $definition, string $subject, string $html, string $hash, ?string $note, ?int $createdById, array $warnings): SavedVersion
+    protected function store(TemplateDefinition $definition, string $subject, string $html, string $hash, ?string $note, ?int $createdById, array $warnings): ?SavedVersion
     {
-        $template = EmailTemplate::query()->firstOrCreate(['key' => $definition->key], ['name' => $definition->name]);
+        $created = EmailTemplate::query()->firstOrCreate(['key' => $definition->key], ['name' => $definition->name]);
+        $template = EmailTemplate::query()->whereKey($created->id)->lockForUpdate()->first();
+
+        if ($template === null) {
+            return null;
+        }
 
         $existing = $this->versionsOf($template)->where('content_hash', $hash)->first();
 
         if ($existing) {
-            return new SavedVersion($existing, created: false, warnings: $warnings);
+            return new SavedVersion($existing->setRelation('template', $template), created: false, warnings: $warnings);
         }
 
         $version = $template->versions()->create([
@@ -78,7 +87,7 @@ class TemplateVersions
             'created_by_id' => $createdById,
         ]);
 
-        return new SavedVersion($version, created: true, warnings: $warnings);
+        return new SavedVersion($version->setRelation('template', $template), created: true, warnings: $warnings);
     }
 
     /**
@@ -97,17 +106,19 @@ class TemplateVersions
             );
         }
 
-        return DB::transaction(function () use ($version, $key, $number): EmailTemplateVersion {
-            $this->lockedTemplateOrFail($key);
+        return DB::transaction(function () use ($key, $number, $expectedHash): EmailTemplateVersion {
+            $template = $this->lockedTemplateOrFail($key);
+            $version = $this->versionsOf($template)->where('number', $number)->first()
+                ?? throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
 
-            if (! EmailTemplateVersion::query()->whereKey($version->id)->exists()) {
-                throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
+            if (! hash_equals(ContentHash::of($version->subject, $version->html), strtolower(trim($expectedHash)))) {
+                throw new InvalidArgumentException("Version {$number} of [{$key}] changed while publishing. Preview it again and publish the hash that was approved.");
             }
 
-            $version->template->forceFill(['published_version_id' => $version->id])->save();
+            $template->forceFill(['published_version_id' => $version->id])->save();
             $version->forceFill(['published_at' => now()])->save();
 
-            return $version;
+            return $version->setRelation('template', $template);
         });
     }
 
@@ -116,14 +127,16 @@ class TemplateVersions
      */
     public function unpublish(string $key): ?EmailTemplateVersion
     {
-        $template = $this->templateOrFail($key);
-        $live = $template->publishedVersion;
+        return DB::transaction(function () use ($key): ?EmailTemplateVersion {
+            $template = $this->lockedTemplateOrFail($key);
+            $live = $template->publishedVersion;
 
-        if ($live !== null) {
-            $template->forceFill(['published_version_id' => null])->save();
-        }
+            if ($live !== null) {
+                $template->forceFill(['published_version_id' => null])->save();
+            }
 
-        return $live;
+            return $live;
+        });
     }
 
     /**
@@ -163,12 +176,6 @@ class TemplateVersions
             $this->versionsOf($template)->delete();
             $template->delete();
         });
-    }
-
-    protected function templateOrFail(string $key): EmailTemplate
-    {
-        return EmailTemplate::query()->where('key', $key)->first()
-            ?? throw new InvalidArgumentException("Email template [{$key}] has no saved versions.");
     }
 
     /**

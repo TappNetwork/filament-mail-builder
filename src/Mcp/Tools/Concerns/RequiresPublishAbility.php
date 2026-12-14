@@ -10,14 +10,18 @@ use Laravel\Mcp\Response;
  */
 trait RequiresPublishAbility
 {
-    protected function publishAbilityError(Request $request, string $action): ?Response
+    /**
+     * @param  string  $action  What the token is refused, as in "This token cannot {$action}."
+     * @param  string  $activity  The same, as the subject of a sentence: "{$activity} needs a Sanctum token…"
+     */
+    protected function publishAbilityError(Request $request, string $action, string $activity): ?Response
     {
         $ability = (string) config('filament-mail-builder.mcp.publish_ability', 'mail-builder:publish');
         $user = $request->user();
         $token = $user !== null && method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
 
         if ($token === null) {
-            return Response::error("{$action} needs a Sanctum token that carries the {$ability} ability.");
+            return Response::error("{$activity} needs a Sanctum token that carries the {$ability} ability.");
         }
 
         // Not tokenCan(): a wildcard token must not change what recipients get by accident.

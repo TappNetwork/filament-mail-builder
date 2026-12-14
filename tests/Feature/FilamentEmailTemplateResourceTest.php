@@ -110,8 +110,9 @@ it('offers no way to change a template from the admin', function () {
 
     viewTemplate()
         ->assertOk()
-        ->assertDontSee(['Publish', 'Roll back', 'Delete', 'Edit'])
-        ->assertActionDoesNotExist('publish');
+        ->assertActionDoesNotExist('publish')
+        ->assertActionDoesNotExist('delete')
+        ->assertActionDoesNotExist('edit');
 
     expect(MailBuilder::published('auth.welcome')->number)->toBe(1)
         ->and(EmailTemplateResource::hasPage('edit'))->toBeFalse()

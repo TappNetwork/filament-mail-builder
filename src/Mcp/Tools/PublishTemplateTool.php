@@ -21,7 +21,7 @@ class PublishTemplateTool extends Tool
 
     public function handle(Request $request, TemplateVersions $versions): Response|ResponseFactory
     {
-        if ($denied = $this->publishAbilityError($request, 'publish')) {
+        if ($denied = $this->publishAbilityError($request, 'publish', 'Publishing')) {
             return $denied;
         }
 
