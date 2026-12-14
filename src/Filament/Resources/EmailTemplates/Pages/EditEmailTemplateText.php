@@ -90,8 +90,9 @@ class EditEmailTemplateText extends Page
         return $schema->components(array_map(
             fn (TextRegion $region): RichEditor => RichEditor::make("regions.{$region->key}")
                 ->label($region->label)
-                ->toolbarButtons($region->allowsLinks() ? [['bold', 'italic', 'link']] : [['bold', 'italic']])
+                ->toolbarButtons([$region->allowsLinks() ? ['bold', 'italic', 'link'] : ['bold', 'italic'], ['mergeTags']])
                 ->mergeTags($tags)
+                ->activePanel($tags === [] ? null : 'mergeTags')
                 ->live(onBlur: true),
             $this->regions(),
         ));
@@ -112,7 +113,7 @@ class EditEmailTemplateText extends Page
                         ])->alignment(Alignment::Start)->key('form-actions'),
                     ]),
                 Section::make('Preview')
-                    ->description('Updates when you leave a field. Drag a variable from the editor\'s merge tag panel to move it.')
+                    ->description('Updates when you leave a field. Drag a variable chip to move it, or drag one in from the list beside each field.')
                     ->schema([
                         View::make('filament-mail-builder::filament.edit-preview')->viewData(fn (): array => $this->previewData()),
                     ]),
