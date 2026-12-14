@@ -96,9 +96,28 @@ Sending reads only the published version. `data()` must return exactly the decla
 
 ## Brand theme
 
-The theme holds brand colors, fonts, the logo and the required footer. Agents get it from `get-guide-tool` and design with it. It is not rendered into saved versions, so changing it never changes a live email. A non-empty `footer_html` is the required footer: every later save must contain its text.
+The theme holds brand colors, the font, the logo and the footer. **A theme change applies immediately** to every send, to the MCP preview and to every preview in the admin, including emails that are already published, with no new version.
 
-- Agents read it with `get-theme-tool` and change it with `save-theme-tool`, sending only the fields to change. `save-theme-tool` needs the `mail-builder:publish` ability, because the theme is brand-wide and the footer gates every later save.
+Templates refer to the theme instead of copying it, with reserved tags the renderer fills from the current theme on every render:
+
+| Tag | Fills |
+| --- | --- |
+| `{{ theme.background_color }}`, `body_color`, `text_color`, `muted_color`, `link_color`, `button_background`, `button_text` | A hex color |
+| `{{ theme.font_family }}`, `font_size`, `content_width`, `logo_width` | A CSS-safe font stack or a number |
+| `{{ theme.logo }}` | The logo `<img>`, or nothing when no logo is set |
+| `{{ theme.footer }}` | The footer HTML, or nothing when it is empty |
+
+- Value tags are HTML-escaped and only exist for fields validated as safe in an attribute or a `style` value: colors are hex, `font_family` allows only letters, digits, spaces and `, . _ - ' "`, and no theme string may contain `{{` or `}}`. The logo URL, logo alt and footer are only reachable through the `logo` and `footer` tags.
+- `{{ theme.logo }}` and `{{ theme.footer }}` expand to markup, so the linter only allows them in the body, never inside a tag, `<style>` or `<title>`. The footer is checked when the theme is saved: no scripts, forms, `<style>`, `<meta>`, event handlers or `javascript:` links. Every `href` and `src` is checked again at render.
+- Theme tags are filled before app variables, so a variable value of `{{ theme.footer }}` stays literal text.
+- Theme tags work in the HTML only, not the subject. A queued `TemplateMailable` renders when it is built, so it carries the theme from the moment it was queued.
+- When the theme has a footer, a template must contain `{{ theme.footer }}` or, for older templates, the footer text. A typed footer or typed theme color is a lint warning. Using the tag and typing the footer too is a warning, because recipients would see it twice.
+
+**Publishing and approval.** The content hash covers the template's own subject and HTML source, so it does not change when the theme changes, and a publish with an approved hash still works. What recipients see can change without a publish, so changing the theme is a publisher action: `save-theme-tool` needs `mail-builder:publish`. Previews always render the current theme, so an approval reflects the theme at that moment.
+
+**Templates saved before theme tags.** They keep the colors and footer they were saved with and render exactly as before, with no footer added and no double footer. To bring one under the theme, have the agent save a new version that replaces typed colors with theme tags and the typed footer with `{{ theme.footer }}`, preview it, then publish. `get-template-tool` shows the source and the preview's lint warnings name each typed color and footer to replace.
+
+- Agents read the theme with `get-theme-tool` (and `theme_tags` in `get-guide-tool`) and change it with `save-theme-tool`, sending only the fields to change.
 - The Brand theme page in the admin still edits it. The form and the tool share the rules in `ThemeSchema` and save through `ThemeRepository::replace()`, so they reject the same values.
 - The page is open to every panel user. To limit it, name a gate in `filament-mail-builder.authorization.theme`:
 
@@ -108,7 +127,7 @@ Gate::define('manageMailBuilderTheme', fn (User $user): bool => $user->isAdmin()
 
 ## Lint
 
-Saves are rejected for markup that email clients drop or that is unsafe: scripts, iframes, forms, embeds, `<link>`, event handler attributes, URLs whose scheme is not https, http, mailto or tel (tabs, newlines and entities inside the scheme are stripped before the check), `http://` images, variables in unquoted attributes, `style` attributes or `<style>` blocks, `@import`, documents over 100 KB, variables the key does not list, and a missing required footer. The required footer is the `footer_html` on the Brand theme page. Layout problems such as missing table layout or image `alt` text come back as warnings.
+Saves are rejected for markup that email clients drop or that is unsafe: scripts, iframes, forms, embeds, `<link>`, event handler attributes, URLs whose scheme is not https, http, mailto or tel (tabs, newlines and entities inside the scheme are stripped before the check), `http://` images, variables in unquoted attributes, `style` attributes or `<style>` blocks, `@import`, documents over 100 KB, variables the key does not list, and a missing footer when the theme has one, an unknown `{{ theme.… }}` tag, or a theme block tag inside a tag. A non-empty `footer_html` on the Brand theme page must reach the email through `{{ theme.footer }}` (typed footer text from older templates also passes, with a warning). Layout problems such as missing table layout or image `alt` text come back as warnings.
 
 ## PNG previews
 
@@ -131,14 +150,15 @@ php artisan mcp:start mail-builder
 
 ## Upgrading from 0.2
 
+- **Theme changes now apply to live mail.** Existing templates keep their typed colors and footer until you save new versions that use theme tags. See Brand theme. A theme with a footer now warns on typed footers instead of requiring a copy of the text.
 - The admin no longer publishes or rolls back. Publishing, rolling back and unpublishing go through MCP with a publisher Sanctum token that carries `mail-builder:publish`.
 - Remove the `publishEmailTemplate` gate from your app and `authorization.publish` from a published `config/filament-mail-builder.php`. Nothing reads them anymore. The new optional `authorization.theme` gate limits the Brand theme page.
-- Theme validation is stricter. Every color, including `button_background` and `button_text`, must be a hex color, and `content_width`, `font_size` and `logo_width` have the same maximums as the admin form (800, 32 and 600).
+- Theme validation is stricter. `font_family` allows only letters, digits, spaces and `, . _ - ' "`, no theme string may contain `{{` or `}}`, and `footer_html` may not contain forbidden elements, `<style>`, `<meta>`, handlers or `javascript:` links. Every color, including `button_background` and `button_text`, must be a hex color, and `content_width`, `font_size` and `logo_width` have the same maximums as the admin form (800, 32 and 600).
 - If you published the package views, delete `resources/views/vendor/filament-mail-builder/filament/version.blade.php`. The template page now uses `current.blade.php` and `history.blade.php`, so the old override is unused.
 
 ## Try it locally
 
-The workbench app seeds one live version and one newer draft of the welcome email.
+The workbench app seeds a theme footer, one live version that uses theme tags, and one newer draft of the welcome email.
 
 ```bash
 composer build
@@ -147,7 +167,7 @@ vendor/bin/testbench serve
 vendor/bin/testbench mail-builder:token publisher
 ```
 
-Sign in at `/admin` with `admin@example.com` and `password` to see the display-only admin. The last command prints a Sanctum token for the MCP endpoint at `/mcp/mail-builder`. Pass `designer` instead of `publisher` for a token that cannot publish or unpublish.
+Sign in at `/admin` with `admin@example.com` and `password` to see the display-only admin. The last command prints a Sanctum token for the MCP endpoint at `/mcp/mail-builder`. Pass `designer` instead of `publisher` for a token that cannot publish, unpublish or change the theme. To see a theme change reach live mail, change the theme (for example `button_background`) with `save-theme-tool`, then reload the template page.
 
 ## Testing
 

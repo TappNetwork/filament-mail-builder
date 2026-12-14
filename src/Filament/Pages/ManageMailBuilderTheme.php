@@ -103,7 +103,7 @@ class ManageMailBuilderTheme extends Page
                         Textarea::make('footer_html')
                             ->label('Footer HTML')
                             ->rows(3)
-                            ->helperText('Required in every template. Agents copy it into their HTML, and the linter rejects HTML without its text.'),
+                            ->helperText('Shown wherever a template has {{ theme.footer }}. Saving applies it to live emails and previews at once.'),
                     ]),
             ]);
     }

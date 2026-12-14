@@ -3,12 +3,13 @@
 namespace Workbench\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 use Workbench\Database\Factories\UserFactory;
 
 class DatabaseSeeder extends Seeder
 {
-    public function run(TemplateVersions $versions): void
+    public function run(TemplateVersions $versions, ThemeRepository $themes): void
     {
         UserFactory::new()->create([
             'name' => 'Demo Admin',
@@ -16,20 +17,14 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
         ]);
 
-        $saved = $versions->save(
-            'auth.welcome',
-            'Welcome, {{ first_name }}',
-            (string) file_get_contents(__DIR__.'/../../../tests/Fixtures/emails/welcome.html'),
-            'Initial design',
-        );
+        $themes->update(['footer_html' => '<p style="margin:0;">Sent by Acme Health. Reply to this email with questions.</p>']);
+
+        $html = (string) file_get_contents(__DIR__.'/../../../tests/Fixtures/emails/welcome-themed.html');
+
+        $saved = $versions->save('auth.welcome', 'Welcome, {{ first_name }}', $html, 'Initial design, follows the brand theme');
 
         $versions->publish('auth.welcome', $saved->version->number, $saved->version->content_hash);
 
-        $versions->save(
-            'auth.welcome',
-            'Welcome to {{ company }}, {{ first_name }}',
-            (string) file_get_contents(__DIR__.'/../../../tests/Fixtures/emails/welcome.html'),
-            'Draft with a new subject',
-        );
+        $versions->save('auth.welcome', 'Welcome to {{ company }}, {{ first_name }}', $html, 'Draft with a new subject');
     }
 }

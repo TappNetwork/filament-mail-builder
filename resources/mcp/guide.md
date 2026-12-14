@@ -13,6 +13,19 @@ You design transactional emails as full HTML documents with the user. Nobody edi
 
 To check later that the live email is still the approved one, compare `content_hash` from `get-template-tool`. To roll back, publish an older version with its hash. To stop sending an email, call `unpublish-template-tool`. To remove saved versions, call `delete-template-tool` with a `version`, or without one to remove them all. The live version cannot be deleted, so unpublish first. The admin only displays templates, so every template change goes through these tools. Read the brand theme with `get-theme-tool`; `save-theme-tool` changes it and needs a publisher token.
 
+## Brand theme tags
+
+The brand theme (colors, font, logo, footer) is applied when the email is rendered, for every send and every preview, including emails that are already live. Do not copy theme values into the HTML. Write theme tags instead, and a theme change reaches the email without a new version:
+
+- `{{ theme.background_color }}`, `{{ theme.body_color }}`, `{{ theme.text_color }}`, `{{ theme.muted_color }}`, `{{ theme.link_color }}`, `{{ theme.button_background }}`, `{{ theme.button_text }}` for colors.
+- `{{ theme.font_family }}`, `{{ theme.font_size }}`, `{{ theme.content_width }}`, `{{ theme.logo_width }}` for type and layout.
+- `{{ theme.logo }}` expands to the logo image, or to nothing when no logo is set. Put it in the body.
+- `{{ theme.footer }}` expands to the required footer. Put it where the footer goes, and do not type the footer text yourself.
+
+Value tags are safe in text, attributes and `style` attributes. `{{ theme.logo }}` and `{{ theme.footer }}` expand to markup, so they go in the body and never inside a tag, `<style>` or `<title>`. Theme tags work in the HTML only, not the subject. `theme_tags` in the guide output lists every tag and its current value. A typed copy of a theme color is a lint warning. A typed copy of the footer still passes lint, but it will not follow footer changes.
+
+An email saved before theme tags existed keeps the colors and footer it was saved with. To bring it under the theme, save a new version that replaces them with tags, preview it, and publish it.
+
 ## Variables
 
 - Write `{{ variable_name }}` where app data goes, in the subject or the HTML.
@@ -28,7 +41,7 @@ To check later that the live email is still the approved one, compare `content_h
 - Variables in unquoted attributes, `style` attributes or `<style>` blocks. Use them in text and in quoted `href`, `src` or `alt` values only.
 - CSS `@import` or `expression()`. Web fonts via `<link>` are not loaded by most clients.
 - HTML larger than the size limit (100 KB by default). Gmail clips larger messages.
-- An empty subject, or a missing required footer (see `required_footer_html`). The footer's text must appear in the email; the markup around it is up to you.
+- An empty subject, an unknown `{{ theme.… }}` tag, a theme block tag inside a tag, `<style>` or `<title>`, or a missing footer when the theme has one. Put `{{ theme.footer }}` where the footer goes.
 
 ## Lint warnings (save is allowed)
 
@@ -41,7 +54,7 @@ To check later that the live email is still the approved one, compare `content_h
 - Use nested tables with `role="presentation"`, `cellpadding="0"`, `cellspacing="0"`, `border="0"`.
 - Keep the content 600px wide or less, centered in a 100% wide outer table.
 - Put styles inline on each element. A `<style>` block is fine for media queries and resets, but some clients drop it.
-- Use the theme's font stack and colors. Web fonts won't load in most clients.
+- Use the theme tags for the font stack and colors. Web fonts won't load in most clients.
 - Use absolute `https://` image URLs with `width`, `height` and `alt`.
 - Build buttons as a table cell with a background color and a link inside, not as a `<button>`.
 - Add a hidden preheader right after `<body>` for the inbox preview line.
@@ -56,28 +69,31 @@ To check later that the live email is still the approved one, compare `content_h
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Subject goes here</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f4f4f5;">
+<body style="margin:0;padding:0;background-color:{{ theme.background_color }};">
   <div style="display:none;max-height:0;overflow:hidden;">Inbox preview text</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f4f5;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{ theme.background_color }};">
     <tr>
       <td align="center" style="padding:24px 12px;">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;">
+        <table role="presentation" width="{{ theme.content_width }}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:{{ theme.content_width }}px;background-color:{{ theme.body_color }};">
           <tr>
-            <td style="padding:32px;font-family:Arial, Helvetica, sans-serif;font-size:16px;line-height:24px;color:#18181b;">
+            <td style="padding:24px 32px 0;">{{ theme.logo }}</td>
+          </tr>
+          <tr>
+            <td style="padding:32px;font-family:{{ theme.font_family }};font-size:{{ theme.font_size }}px;line-height:24px;color:{{ theme.text_color }};">
               <h1 style="margin:0 0 16px;font-size:24px;line-height:32px;">Hello {{ name }}</h1>
               <p style="margin:0 0 24px;">Body copy.</p>
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td style="background-color:#18181b;border-radius:6px;">
-                    <a href="https://example.com" style="display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-weight:bold;">Call to action</a>
+                  <td style="background-color:{{ theme.button_background }};border-radius:6px;">
+                    <a href="https://example.com" style="display:inline-block;padding:12px 24px;color:{{ theme.button_text }};text-decoration:none;font-weight:bold;">Call to action</a>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
-            <td style="padding:24px 32px;font-family:Arial, Helvetica, sans-serif;font-size:12px;line-height:18px;color:#71717a;">
-              Required footer goes here.
+            <td style="padding:24px 32px;font-family:{{ theme.font_family }};font-size:12px;line-height:18px;color:{{ theme.muted_color }};">
+              {{ theme.footer }}
             </td>
           </tr>
         </table>
@@ -88,4 +104,4 @@ To check later that the live email is still the approved one, compare `content_h
 </html>
 ```
 
-The skeleton's `{{ name }}` is only an example. Use the variables your key lists.
+The skeleton's `{{ name }}` is only an example. Use the variables your key lists. The skeleton gets every color, the font, the logo and the footer from theme tags, so it follows the brand theme.

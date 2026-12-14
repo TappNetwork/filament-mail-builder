@@ -47,13 +47,13 @@ it('saves only the fields an agent sends and keeps the rest', function () {
         ->assertStructuredContentPath('required_footer_html', '<p>Sent by Acme Health.</p>');
 });
 
-it('makes later template saves include a footer an agent sets', function () {
+it('makes later template saves use the footer tag when an agent sets a footer', function () {
     MailBuilderServer::actingAs(themeToken())->tool(SaveThemeTool::class, ['footer_html' => '<p>Questions? Call Acme Health.</p>'])->assertOk();
 
     MailBuilderServer::tool(SaveTemplateTool::class, ['key' => 'auth.welcome', 'subject' => 'Welcome', 'html' => welcomeHtml()])
-        ->assertHasErrors(['The required brand footer is missing']);
+        ->assertHasErrors(['The brand footer is missing. Put {{ theme.footer }}']);
 
-    MailBuilderServer::tool(SaveTemplateTool::class, ['key' => 'auth.welcome', 'subject' => 'Welcome', 'html' => str_replace('</body>', '<p>Questions? Call Acme Health.</p></body>', welcomeHtml())])
+    MailBuilderServer::tool(SaveTemplateTool::class, ['key' => 'auth.welcome', 'subject' => 'Welcome', 'html' => themedWelcomeHtml()])
         ->assertOk();
 });
 

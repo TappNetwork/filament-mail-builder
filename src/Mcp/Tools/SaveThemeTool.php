@@ -15,7 +15,7 @@ use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 use Tapp\FilamentMailBuilder\Support\ThemeSchema;
 
 #[IsIdempotent]
-#[Description('Change brand theme fields. Send only the fields to change. Same rules as the Brand theme page. The theme is guidance for new designs plus the required footer: it does not re-render saved versions, but every later save must contain the footer text. Needs a token with the publish ability.')]
+#[Description('Change brand theme fields. Send only the fields to change. Same rules as the Brand theme page. The change applies at once to every send and preview, including emails that are already live, for any template that uses theme tags such as {{ theme.button_background }} and {{ theme.footer }}. Needs a token with the publish ability.')]
 class SaveThemeTool extends Tool
 {
     use RequiresPublishAbility;

@@ -2,13 +2,15 @@
 
 namespace Tapp\FilamentMailBuilder\Support;
 
+use Tapp\FilamentMailBuilder\Linting\HtmlLinter;
+
 class ThemeSchema
 {
     /**
      * The one place theme rules live. The admin form and save-theme-tool both read them, and ThemeRepository::replace()
      * enforces them for both.
      *
-     * @return array<string, array{type: string, description: string, required?: bool, hex?: bool, min?: int, max?: int}>
+     * @return array<string, array{type: string, description: string, required?: bool, hex?: bool, tag?: bool, min?: int, max?: int}>
      */
     public static function definition(): array
     {
@@ -19,53 +21,62 @@ class ThemeSchema
                 'required' => true,
                 'min' => 1,
                 'max' => 800,
+                'tag' => true,
             ],
             'background_color' => [
                 'type' => 'string',
                 'description' => 'Outer email background color (hex).',
                 'required' => true,
                 'hex' => true,
+                'tag' => true,
             ],
             'body_color' => [
                 'type' => 'string',
                 'description' => 'Inner content background color (hex).',
                 'required' => true,
                 'hex' => true,
+                'tag' => true,
             ],
             'text_color' => [
                 'type' => 'string',
                 'description' => 'Primary text color (hex).',
                 'required' => true,
                 'hex' => true,
+                'tag' => true,
             ],
             'muted_color' => [
                 'type' => 'string',
                 'description' => 'Muted / footer text color (hex).',
                 'required' => true,
                 'hex' => true,
+                'tag' => true,
             ],
             'link_color' => [
                 'type' => 'string',
                 'description' => 'Default link color (hex).',
                 'required' => true,
                 'hex' => true,
+                'tag' => true,
             ],
             'button_background' => [
                 'type' => 'string',
                 'description' => 'CTA button background color (hex).',
                 'required' => true,
                 'hex' => true,
+                'tag' => true,
             ],
             'button_text' => [
                 'type' => 'string',
                 'description' => 'CTA button text color (hex).',
                 'required' => true,
                 'hex' => true,
+                'tag' => true,
             ],
             'font_family' => [
                 'type' => 'string',
                 'description' => 'Email-safe font stack, e.g. Arial, Helvetica, sans-serif.',
                 'required' => true,
+                'tag' => true,
             ],
             'font_size' => [
                 'type' => 'integer',
@@ -73,6 +84,7 @@ class ThemeSchema
                 'required' => true,
                 'min' => 1,
                 'max' => 32,
+                'tag' => true,
             ],
             'logo_url' => [
                 'type' => 'string',
@@ -87,12 +99,24 @@ class ThemeSchema
                 'description' => 'Logo width in pixels.',
                 'min' => 1,
                 'max' => 600,
+                'tag' => true,
             ],
             'footer_html' => [
                 'type' => 'string',
-                'description' => 'Required footer. Every template must contain its text. Empty string turns the requirement off.',
+                'description' => 'Footer HTML. Templates show it with {{ theme.footer }}, so a change reaches live email. No scripts, forms, styles or event handlers. Empty string turns the footer off.',
             ],
         ];
+    }
+
+    /**
+     * Fields a template can use as `{{ theme.name }}`. Every one is validated to be safe inside an attribute or a style
+     * value. The logo URL, logo alt and footer are only reachable through the `logo` and `footer` block tags.
+     *
+     * @return list<string>
+     */
+    public static function tagKeys(): array
+    {
+        return array_keys(array_filter(self::definition(), fn (array $field): bool => $field['tag'] ?? false));
     }
 
     /**
@@ -163,6 +187,12 @@ class ThemeSchema
 
             $normalized[$key] = (string) $value;
 
+            if (str_contains($normalized[$key], '{{') || str_contains($normalized[$key], '}}')) {
+                $errors[] = "`{$key}` must not contain {{ or }}.";
+
+                continue;
+            }
+
             if (($allowed[$key]['required'] ?? false) && trim($normalized[$key]) === '') {
                 $errors[] = "`{$key}` is required.";
 
@@ -177,7 +207,11 @@ class ThemeSchema
                 $warnings[] = '`logo_url` is relative. Email clients need an absolute https URL.';
             }
 
-            if ($key === 'footer_html' && str_contains(strtolower($normalized[$key]), '<script')) {
+            if ($key === 'font_family' && ! preg_match('/^[A-Za-z0-9 ,\'"._-]+$/', $normalized[$key])) {
+                $errors[] = '`font_family` may only use letters, digits, spaces and , . _ - \' ".';
+            }
+
+            if ($key === 'footer_html' && self::unsafeMarkup($normalized[$key])) {
                 $errors[] = '`footer_html` contains disallowed markup.';
             }
         }
@@ -188,5 +222,18 @@ class ThemeSchema
             'warnings' => $warnings,
             'theme' => $normalized,
         ];
+    }
+
+    /**
+     * The footer goes into every email unescaped, so it gets the same bans as a template: forbidden elements,
+     * event handlers and javascript: URLs.
+     */
+    protected static function unsafeMarkup(string $html): bool
+    {
+        $elements = implode('|', array_map('preg_quote', HtmlLinter::FORBIDDEN_ELEMENTS));
+
+        return preg_match('/<\s*\/?\s*('.$elements.'|style|meta)\b/i', $html) === 1
+            || preg_match('/(?<![\w-])on[a-z]+\s*=/i', $html) === 1
+            || preg_match('/(java|vb)script\s*:/i', $html) === 1;
     }
 }

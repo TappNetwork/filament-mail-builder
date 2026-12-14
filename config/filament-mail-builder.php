@@ -47,8 +47,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | Fallbacks when no brand theme has been saved on the Brand theme page.
-    | get-guide-tool hands these to agents. A non-empty footer_html is the
-    | required footer: the linter rejects HTML that does not contain its text.
+    | get-guide-tool hands these to agents. Templates refer to them with theme
+    | tags such as {{ theme.button_background }} and {{ theme.footer }}, filled
+    | from the current theme on every send and preview. A non-empty footer_html
+    | must reach every email through {{ theme.footer }}.
     |
     */
     'theme' => [

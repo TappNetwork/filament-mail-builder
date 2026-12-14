@@ -12,7 +12,7 @@ use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 use Tapp\FilamentMailBuilder\Support\ThemeSchema;
 
 #[IsReadOnly]
-#[Description('Read the brand theme: every field with its current value, which fields were saved (the rest come from config), and the rules save-theme-tool enforces.')]
+#[Description('Read the brand theme: every field with its current value, which fields were saved (the rest come from config), and the rules save-theme-tool enforces. Templates follow it through theme tags, so these values are what recipients get.')]
 class GetThemeTool extends Tool
 {
     public function handle(Request $request, ThemeRepository $themes): Response|ResponseFactory

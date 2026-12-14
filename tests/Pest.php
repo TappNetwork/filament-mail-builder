@@ -10,6 +10,11 @@ function welcomeHtml(): string
     return (string) file_get_contents(__DIR__.'/Fixtures/emails/welcome.html');
 }
 
+function themedWelcomeHtml(): string
+{
+    return (string) file_get_contents(__DIR__.'/Fixtures/emails/welcome-themed.html');
+}
+
 function fakePng(): string
 {
     return "\x89PNG\r\n\x1a\nfake-png-bytes";

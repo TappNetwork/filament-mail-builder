@@ -36,19 +36,28 @@ The live version cannot be deleted. Unpublish first. A template with no versions
 
 | Tool | Inputs | Returns |
 | --- | --- | --- |
-| `get-guide-tool` | `key` (optional) | Markdown rules and skeleton, plus `theme`, `required_footer_html`, and `templates` (key, name, description, variables with sample values, published and latest version with hash) |
+| `get-guide-tool` | `key` (optional) | Markdown rules and skeleton, plus `theme`, `required_footer_html`, `theme_tags`, and `templates` (key, name, description, variables with sample values, published and latest version with hash) |
 | `get-template-tool` | `key`, `version` (optional, newest by default) | `version`, `status`, `content_hash`, `subject`, `html`, `note`, `history` |
 | `save-template-tool` | `key`, `subject`, `html`, `note` (optional) | `version`, `content_hash`, `status` (`draft` unless identical to the published version), `created`, `warnings`. Lint errors return a tool error and save nothing |
 | `preview-template-tool` | `key`, and `version` or unsaved `subject` plus `html`; `sample_data_json`, `variables` (`highlighted`, the default, or `raw`) and `width` (320 to 1200, default 600) optional | A PNG image part, plus `content_hash`, `variables`, rendered `subject`, the `source_html` you would save (never the highlighted render) and `text`, `preview_url` (signed, 30 minutes, omitted when `sample_data_json` is set), `lint` errors and warnings, and `image` (`attached` or why not) |
 | `publish-template-tool` | `key`, `version`, `content_hash` | `version`, `content_hash`, `status: published`, `published_at`. A hash mismatch returns a tool error |
 | `unpublish-template-tool` | `key` | `status: unpublished` and `previously_published_version` (null when none was live) |
 | `get-theme-tool` | none | `theme` (every field, current value), `saved_fields` (the rest come from config), and `fields` (type, description, required, hex, min and max per field) |
-| `save-theme-tool` | any theme fields (only the ones to change) | `theme`, `changed_fields`, `warnings`. Same rules as the Brand theme page. Invalid or unknown fields return a tool error and save nothing. Needs `mail-builder:publish` |
+| `save-theme-tool` | any theme fields (only the ones to change) | `theme`, `changed_fields`, `warnings`. Same rules as the Brand theme page. Applies at once to live and preview email that uses theme tags. Invalid or unknown fields return a tool error and save nothing. Needs `mail-builder:publish` |
 | `delete-template-tool` | `key`, `version` (optional) | `deleted` (`version` or `template`), `version` when one version went, and `remaining_versions`. Refuses the live version. Needs `mail-builder:publish` for a version that was ever published or a whole template |
 
-## Brand theme
+## Brand theme and theme tags
 
-The theme is design guidance plus the required footer. It is not rendered into saved versions, so `save-theme-tool` never changes a live email. A new `footer_html` makes every later save include its text, so after changing the footer, save new versions that contain it and publish them. The Brand theme page in the admin edits the same theme with the same rules.
+A theme change applies immediately to every send and preview, including published emails, because saved HTML refers to the theme with reserved tags instead of copying it. The renderer fills the tags from the current theme on every render, before it fills app variables.
+
+- Value tags: `{{ theme.background_color }}`, `body_color`, `text_color`, `muted_color`, `link_color`, `button_background`, `button_text`, `font_family`, `font_size`, `content_width`, `logo_width`. They are escaped and safe in text, attributes and `style` attributes.
+- Block tags: `{{ theme.logo }}` (the logo `<img>`, or nothing) and `{{ theme.footer }}` (the footer HTML, or nothing). They go in the body, never inside a tag, `<style>` or `<title>`.
+- `get-guide-tool` returns `theme_tags` (each tag and what it fills right now), and its starter skeleton uses them.
+- When the theme has a footer, a save needs `{{ theme.footer }}`. Typed footer text from older templates still passes, with a warning, but will not follow footer changes. Typed theme colors are a warning too.
+- The content hash covers the template source, so a theme change does not change it and publishing an approved hash still works. Changing the theme changes what recipients get without a publish, so `save-theme-tool` needs `mail-builder:publish`.
+- Templates saved before theme tags render exactly as saved. To migrate one, save a new version that uses theme tags, preview it and publish it.
+
+The Brand theme page in the admin edits the same theme with the same rules.
 
 ## Abilities
 

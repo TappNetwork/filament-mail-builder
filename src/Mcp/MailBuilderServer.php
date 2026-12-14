@@ -18,7 +18,7 @@ use Tapp\FilamentMailBuilder\Mcp\Tools\UnpublishTemplateTool;
 
 #[Name('Mail Builder')]
 #[Version('0.3.0')]
-#[Instructions('Design transactional emails as full HTML with the user. Call get-guide-tool first. Iterate with preview-template-tool and show the user the PNG. Save with save-template-tool; saves are drafts and never reach recipients. Only after the user approves a preview, call publish-template-tool with that preview\'s version and content_hash. To change an email, save a new version. To retire one, call unpublish-template-tool, then delete-template-tool. Read and change the brand theme with get-theme-tool and save-theme-tool. The admin displays templates; template changes go through these tools.')]
+#[Instructions('Design transactional emails as full HTML with the user. Call get-guide-tool first. Iterate with preview-template-tool and show the user the PNG. Save with save-template-tool; saves are drafts and never reach recipients. Only after the user approves a preview, call publish-template-tool with that preview\'s version and content_hash. To change an email, save a new version. To retire one, call unpublish-template-tool, then delete-template-tool. Use theme tags like {{ theme.button_background }} and {{ theme.footer }} instead of copying brand values, so theme changes reach live email. Read and change the brand theme with get-theme-tool and save-theme-tool. The admin displays templates; template changes go through these tools.')]
 class MailBuilderServer extends Server
 {
     protected array $tools = [
