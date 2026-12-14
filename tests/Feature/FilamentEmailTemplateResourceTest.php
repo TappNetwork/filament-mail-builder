@@ -130,7 +130,7 @@ it('sandboxes the preview iframe so email scripts cannot run in the admin', func
     $mode = ['subject' => 'Hi', 'html' => '<html><body><script>alert(1)</script></body></html>'];
     $html = view('filament-mail-builder::filament.preview', ['modes' => ['highlighted' => $mode, 'raw' => $mode]])->render();
 
-    expect($html)->toContain('sandbox="allow-same-origin"')
+    expect($html)->toContain('sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"')
         ->and($html)->not->toContain('allow-scripts');
 });
 

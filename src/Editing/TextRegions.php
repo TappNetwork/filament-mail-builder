@@ -83,15 +83,19 @@ final class TextRegions
     }
 
     /**
-     * Source text to editor HTML: known variables become RichEditor merge-tag chips.
+     * Source text to editor HTML: known variables become RichEditor merge-tag chips. The text is wrapped in a
+     * paragraph because the editor's server-side parser only adds one when libxml is old. With libxml 2.14 and
+     * later bare text becomes a document with text at its root, which the editor cannot edit.
      *
      * @param  list<string>  $variables
      */
     public static function toEditor(string $inner, array $variables): string
     {
-        return (string) preg_replace_callback(self::VARIABLE, fn (array $m): string => in_array($m[1], $variables, true)
+        $chips = (string) preg_replace_callback(self::VARIABLE, fn (array $m): string => in_array($m[1], $variables, true)
             ? '<span data-type="mergeTag" data-id="'.$m[1].'"></span>'
             : $m[0], $inner);
+
+        return '<p>'.$chips.'</p>';
     }
 
     /**

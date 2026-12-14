@@ -6,6 +6,7 @@ use Tapp\FilamentMailBuilder\Editing\TextRegions;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\EditEmailTemplateText;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ViewEmailTemplate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
+use Tapp\FilamentMailBuilder\Preview\PreviewFrame;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 use Workbench\App\Models\User;
 
@@ -59,7 +60,7 @@ describe('text regions', function () {
     it('leaves the source untouched when nothing changed, even if the editor reformats', function () {
         $html = welcomeSource();
         $regions = TextRegions::find($html);
-        $edits = collect($regions)->mapWithKeys(fn ($r) => [$r->key => '<p>  '.TextRegions::toEditor($r->inner, VARS).' </p>'])->all();
+        $edits = collect($regions)->mapWithKeys(fn ($r) => [$r->key => '<p>  '.substr(TextRegions::toEditor($r->inner, VARS), 3, -4).' </p>'])->all();
 
         expect(TextRegions::apply($html, $regions, $edits, VARS))->toBe($html);
     });
@@ -78,9 +79,25 @@ describe('text regions', function () {
         'paragraphs become line breaks' => ['<p>one</p><p>two</p>', 'one<br>two'],
     ]);
 
+    it('hands the editor a paragraph so libxml 2.14 and later still get a block at the document root', function () {
+        expect(TextRegions::toEditor('Hi '.'{{ company }}'.' &amp; bye', VARS))->toBe('<p>Hi '.chip('company').' &amp; bye</p>')
+            ->and(TextRegions::toEditor('No variables', VARS))->toBe('<p>No variables</p>');
+    });
+
     it('keeps a button label free of links', function () {
         expect(TextRegions::fromEditor('<p><a href="https://x.com">Go</a> now</p>', VARS, allowLinks: false))->toBe('Go now');
     });
+});
+
+describe('preview frame', function () {
+    it('opens links in a new tab by adding a base target to the frame copy only', function (string $html, string $expected) {
+        expect(PreviewFrame::linksOpenInNewTab($html))->toBe($expected);
+    })->with([
+        'head' => ['<html><head><title>x</title></head><body><a href="/a">a</a></body></html>', '<html><head><base target="_blank"><title>x</title></head><body><a href="/a">a</a></body></html>'],
+        'head with attributes' => ['<HTML><HEAD lang="en"><meta charset="utf-8"></HEAD></HTML>', '<HTML><HEAD lang="en"><base target="_blank"><meta charset="utf-8"></HEAD></HTML>'],
+        'html without head' => ['<html lang="en"><body>x</body></html>', '<html lang="en"><head><base target="_blank"></head><body>x</body></html>'],
+        'fragment' => ['<p>x</p>', '<base target="_blank"><p>x</p>'],
+    ]);
 });
 
 describe('Edit text page', function () {
@@ -90,6 +107,27 @@ describe('Edit text page', function () {
         $v1 = $versions->save('auth.welcome', 'Welcome', welcomeSource(), 'Agent design')->version;
         $versions->publish('auth.welcome', 1, $v1->content_hash);
         $this->template = EmailTemplate::query()->where('key', 'auth.welcome')->firstOrFail();
+    });
+
+    it('opens every field as a paragraph document with its variables as chips', function () {
+        $page = Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()]);
+
+        foreach (['h1-1', 'p-1', 'a-1'] as $key) {
+            expect($page->get("data.regions.{$key}.content.0.type"))->toBe('paragraph');
+        }
+    });
+
+    it('calls the variable list Variables and loads the script that makes chips draggable', function () {
+        Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()])
+            ->assertSee('Variables')
+            ->assertDontSee('Merge tags')
+            ->assertSee('draggable-merge-tag.js');
+    });
+
+    it('opens preview links in a new tab', function () {
+        Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()])
+            ->assertSee('allow-popups-to-escape-sandbox', false)
+            ->assertSee('&lt;base target=&quot;_blank&quot;&gt;', false);
     });
 
     it('saves edited text and a moved variable as a new draft and leaves the live version alone', function () {

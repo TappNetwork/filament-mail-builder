@@ -4,7 +4,7 @@
     <iframe
         wire:key="edit-preview-{{ $key }}"
         title="Email preview"
-        sandbox="allow-same-origin"
+        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         srcdoc="{{ $modes['highlighted']['html'] }}"
         onload="this.style.height = '0px'; this.style.height = (this.contentDocument.documentElement.scrollHeight + 16) + 'px';"
         style="display:block;width:100%;height:900px;border:1px solid #e4e4e7;border-radius:0.5rem;background:#ffffff;box-sizing:border-box;"

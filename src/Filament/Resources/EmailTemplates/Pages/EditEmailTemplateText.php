@@ -18,9 +18,11 @@ use Filament\Support\Enums\Alignment;
 use Tapp\FilamentMailBuilder\Editing\TextRegion;
 use Tapp\FilamentMailBuilder\Editing\TextRegions;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
+use Tapp\FilamentMailBuilder\Filament\VariablesRichContentPlugin;
 use Tapp\FilamentMailBuilder\Linting\LintFailed;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
+use Tapp\FilamentMailBuilder\Preview\PreviewFrame;
 use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
 use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
 use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
@@ -38,6 +40,8 @@ class EditEmailTemplateText extends Page
 
     protected static string $resource = EmailTemplateResource::class;
 
+    private const MERGE_TAGS_LABEL = 'filament-forms::components.rich_editor.tools.merge_tags';
+
     public int $baseNumber = 0;
 
     /**
@@ -49,6 +53,17 @@ class EditEmailTemplateText extends Page
      * @var list<string>
      */
     public array $lintErrors = [];
+
+    /**
+     * Filament words its variable button and panel "Merge tags". Editors know them as variables. Livewire runs boot()
+     * on every request, so the label survives each preview refresh.
+     */
+    public function boot(): void
+    {
+        $translator = app('translator');
+        $translator->get(self::MERGE_TAGS_LABEL);
+        $translator->addLines(['components.rich_editor.tools.merge_tags' => 'Variables'], app()->getLocale(), 'filament-forms');
+    }
 
     public static function canAccess(array $parameters = []): bool
     {
@@ -91,9 +106,10 @@ class EditEmailTemplateText extends Page
             fn (TextRegion $region): RichEditor => RichEditor::make("regions.{$region->key}")
                 ->label($region->label)
                 ->toolbarButtons([$region->allowsLinks() ? ['bold', 'italic', 'link'] : ['bold', 'italic'], ['mergeTags']])
+                ->plugins([new VariablesRichContentPlugin])
                 ->mergeTags($tags)
                 ->activePanel($tags === [] ? null : 'mergeTags')
-                ->live(onBlur: true),
+                ->live(debounce: 600),
             $this->regions(),
         ));
     }
@@ -113,7 +129,7 @@ class EditEmailTemplateText extends Page
                         ])->alignment(Alignment::Start)->key('form-actions'),
                     ]),
                 Section::make('Preview')
-                    ->description('Updates when you leave a field. Drag a variable chip to move it, or drag one in from the list beside each field.')
+                    ->description('Updates as you edit. Drag a variable chip to move it, or drag one in from the list beside each field.')
                     ->schema([
                         View::make('filament-mail-builder::filament.edit-preview')->viewData(fn (): array => $this->previewData()),
                     ]),
@@ -172,7 +188,7 @@ class EditEmailTemplateText extends Page
         $modes = [];
         foreach (['highlighted' => PreviewVariables::Highlighted, 'raw' => PreviewVariables::Raw] as $mode => $variables) {
             $rendered = app(HtmlRenderer::class)->preview($this->base()->subject, $html, $sample, $variables);
-            $modes[$mode] = ['subject' => $rendered->subject, 'html' => $rendered->html];
+            $modes[$mode] = ['subject' => $rendered->subject, 'html' => PreviewFrame::linksOpenInNewTab($rendered->html)];
         }
 
         return ['modes' => $modes, 'key' => md5($html)];

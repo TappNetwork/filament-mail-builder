@@ -71,7 +71,7 @@
     <iframe
         x-ref="frame"
         title="Email preview"
-        sandbox="allow-same-origin"
+        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         loading="eager"
         style="display:block;width:100%;min-height:480px;height:560px;border:1px solid #e4e4e7;border-radius:0.5rem;background:#ffffff;box-sizing:border-box;"
     ></iframe>

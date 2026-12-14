@@ -14,6 +14,7 @@ use Livewire\Attributes\Url;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
 use Tapp\FilamentMailBuilder\Models\EmailTemplate;
 use Tapp\FilamentMailBuilder\Models\EmailTemplateVersion;
+use Tapp\FilamentMailBuilder\Preview\PreviewFrame;
 use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
 use Tapp\FilamentMailBuilder\Rendering\ContentHash;
 use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
@@ -161,7 +162,7 @@ class ViewEmailTemplate extends ViewRecord
         $modes = [];
         foreach (['highlighted' => PreviewVariables::Highlighted, 'raw' => PreviewVariables::Raw] as $mode => $variables) {
             $rendered = app(HtmlRenderer::class)->preview($subject, $html, $sampleData, $variables);
-            $modes[$mode] = ['subject' => $rendered->subject, 'html' => $rendered->html];
+            $modes[$mode] = ['subject' => $rendered->subject, 'html' => PreviewFrame::linksOpenInNewTab($rendered->html)];
         }
 
         return $this->renderedModes[$version->id] = $modes;
