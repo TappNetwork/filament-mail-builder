@@ -2,6 +2,8 @@
 
 namespace Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages;
 
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\View;
@@ -16,10 +18,12 @@ use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
 use Tapp\FilamentMailBuilder\Rendering\ContentHash;
 use Tapp\FilamentMailBuilder\Rendering\HtmlRenderer;
 use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
+use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
 /**
- * Display only. One page per template: what is live and the latest draft when it differs, then the version history,
- * where any version opens as a preview. Every change goes through the MCP tools.
+ * One page per template: what is live and the latest draft when it differs, then the version history, where any version
+ * opens as a preview. People can edit text into a new draft and, where the app's gate allows, publish the latest draft.
+ * Layout and HTML changes go through the MCP tools.
  */
 class ViewEmailTemplate extends ViewRecord
 {
@@ -36,6 +40,44 @@ class ViewEmailTemplate extends ViewRecord
     public function getTitle(): string
     {
         return $this->getRecordTitle();
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('editText')
+                ->label('Edit text')
+                ->icon('heroicon-o-pencil-square')
+                ->visible(fn (): bool => EmailTemplateResource::canEditText() && $this->versions->isNotEmpty())
+                ->url(fn (): string => EditEmailTemplateText::getUrl(['record' => $this->getRecord()])),
+            Action::make('publishDraft')
+                ->label(fn (): string => 'Publish v'.$this->unpublishedDraft()?->number)
+                ->color('success')
+                ->visible(fn (): bool => EmailTemplateResource::canPublishFromAdmin() && $this->unpublishedDraft() !== null)
+                ->requiresConfirmation()
+                ->modalDescription(fn (): string => 'Recipients get v'.$this->unpublishedDraft()?->number.' from now on. You can roll back by publishing an earlier version over MCP.')
+                ->action(function (): void {
+                    $draft = $this->unpublishedDraft();
+
+                    if ($draft === null) {
+                        return;
+                    }
+
+                    app(TemplateVersions::class)->publish($this->template()->key, $draft->number, $draft->content_hash);
+                    Notification::make()->title("Published v{$draft->number}")->success()->send();
+                    $this->redirect(static::getUrl(['record' => $this->getRecord()]));
+                }),
+        ];
+    }
+
+    protected function unpublishedDraft(): ?EmailTemplateVersion
+    {
+        $latest = $this->versions->first();
+
+        return $latest && $latest->id !== $this->template()->published_version_id ? $latest : null;
     }
 
     public function content(Schema $schema): Schema

@@ -136,6 +136,10 @@ return [
     */
     'authorization' => [
         'theme' => null,
+        // Gate for editing template text in the admin (saves a draft). Null lets every panel user edit.
+        'edit' => null,
+        // Gate for publishing a draft from the admin. Null hides the publish button; agents still publish over MCP.
+        'publish' => null,
     ],
 
 ];

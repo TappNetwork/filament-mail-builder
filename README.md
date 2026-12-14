@@ -90,7 +90,9 @@ Sending reads only the published version. `data()` must return exactly the decla
 - Publishing takes a version number and the hash the user approved, and fails if they differ.
 - Publishing an older version rolls back.
 - Versions are immutable. Deleting the newest version frees its number for the next save.
-- The Filament resource is display only. It lists templates, previews what is live and the latest draft when it differs, and previews any version in the history. It has no editor and no publish button.
+- The Filament resource lists templates, previews what is live and the latest draft when it differs, and previews any version in the history.
+- **Edit text** lets people reword a template's text and move, add or remove its variables (shown as chips), with bold, italic and links. It saves a new draft through the same save path and lint as MCP, noted "Text edited by <name>". It changes only the bytes between the tags of each edited block, so the agent's layout and attributes stay exactly as saved. Agents mark editable blocks with `data-mb-editable="name"`; a template with no markers treats every text-only block as editable. Gate it with `filament-mail-builder.authorization.edit` (null lets every panel user edit).
+- **Publish vN** on the latest draft appears only when `filament-mail-builder.authorization.publish` names a gate the user passes. Agents still publish over MCP.
 - Agents do every write over MCP. A template key comes from a registered class, so create is the first `save-template-tool` call for that key, update is a new saved version, and delete removes saved versions with `delete-template-tool`. `unpublish-template-tool` stops sending an email without deleting anything. The live version cannot be deleted.
 - `publish-template-tool`, `unpublish-template-tool`, and `delete-template-tool` for a version that was ever published or for a whole template need a Sanctum token with the `mail-builder:publish` ability. A designer token can still delete drafts that were never published (`filament-mail-builder.mcp.publish_ability`). A wildcard token, a session user, or a token with only the tool-name ability is refused.
 
