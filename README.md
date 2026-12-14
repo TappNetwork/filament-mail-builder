@@ -89,14 +89,10 @@ Sending reads only the published version. `data()` must return exactly the decla
 - Every save creates an immutable draft version with a `content_hash` (sha256 of the subject and HTML). Saving identical content returns the existing version.
 - Publishing takes a version number and the hash the user approved, and fails if they differ.
 - Publishing an older version rolls back.
-- The Filament resource lists templates and versions, previews them, and publishes or rolls back. It has no HTML editor.
-- The publish and roll back actions check the `publishEmailTemplate` gate (`filament-mail-builder.authorization.publish`) with the template as the argument. Without a gate by that name nobody can publish from the admin, so define one:
-
-```php
-Gate::define('publishEmailTemplate', fn (User $user): bool => $user->isAdmin());
-```
-
-- `publish-template-tool` needs a Sanctum token with the `mail-builder:publish` ability (`filament-mail-builder.mcp.publish_ability`). A wildcard token, a session user, or a token with only the tool-name ability is refused.
+- Versions are immutable. Deleting the newest version frees its number for the next save.
+- The Filament resource is display only. It lists templates, previews what is live and the latest draft when it differs, and previews any version in the history. It has no editor and no publish button.
+- Agents do every write over MCP. A template key comes from a registered class, so create is the first `save-template-tool` call for that key, update is a new saved version, and delete removes saved versions with `delete-template-tool`. `unpublish-template-tool` stops sending an email without deleting anything. The live version cannot be deleted.
+- `publish-template-tool` and `unpublish-template-tool` need a Sanctum token with the `mail-builder:publish` ability (`filament-mail-builder.mcp.publish_ability`). A wildcard token, a session user, or a token with only the tool-name ability is refused.
 
 ## Lint
 

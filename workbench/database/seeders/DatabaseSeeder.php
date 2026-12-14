@@ -24,5 +24,12 @@ class DatabaseSeeder extends Seeder
         );
 
         $versions->publish('auth.welcome', $saved->version->number, $saved->version->content_hash);
+
+        $versions->save(
+            'auth.welcome',
+            'Welcome to {{ company }}, {{ first_name }}',
+            (string) file_get_contents(__DIR__.'/../../../tests/Fixtures/emails/welcome.html'),
+            'Draft with a new subject',
+        );
     }
 }

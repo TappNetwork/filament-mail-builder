@@ -117,24 +117,9 @@ return [
     'mcp' => [
         'local_name' => 'mail-builder',
         'register_local' => true,
-        // publish-template needs a Sanctum token that carries exactly this ability. A wildcard token or
-        // one that only has the tool-name ability cannot publish.
+        // publish-template and unpublish-template need a Sanctum token that carries exactly this ability.
+        // A wildcard token or one that only has the tool-name ability cannot change what recipients get.
         'publish_ability' => 'mail-builder:publish',
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Authorization
-    |--------------------------------------------------------------------------
-    |
-    | The Filament publish and roll back actions check this gate for the signed
-    | in user, with the EmailTemplate as the argument. Define it in the app,
-    | for example Gate::define('publishEmailTemplate', fn (User $user) => ...).
-    | Without a gate by that name, nobody can publish from the admin.
-    |
-    */
-    'authorization' => [
-        'publish' => 'publishEmailTemplate',
     ],
 
 ];
