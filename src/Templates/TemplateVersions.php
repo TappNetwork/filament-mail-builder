@@ -97,7 +97,13 @@ class TemplateVersions
             );
         }
 
-        return DB::transaction(function () use ($version): EmailTemplateVersion {
+        return DB::transaction(function () use ($version, $key, $number): EmailTemplateVersion {
+            $this->lockedTemplateOrFail($key);
+
+            if (! EmailTemplateVersion::query()->whereKey($version->id)->exists()) {
+                throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
+            }
+
             $version->template->forceFill(['published_version_id' => $version->id])->save();
             $version->forceFill(['published_at' => now()])->save();
 
@@ -125,15 +131,15 @@ class TemplateVersions
      */
     public function deleteVersion(string $key, int $number): int
     {
-        $template = $this->templateOrFail($key);
-        $version = $this->versionsOf($template)->where('number', $number)->first()
-            ?? throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
+        return DB::transaction(function () use ($key, $number): int {
+            $template = $this->lockedTemplateOrFail($key);
+            $version = $this->versionsOf($template)->where('number', $number)->first()
+                ?? throw new InvalidArgumentException("Email template [{$key}] has no version {$number}.");
 
-        if ($template->published_version_id === $version->id) {
-            throw new InvalidArgumentException("Version {$number} of [{$key}] is live. Unpublish the template or publish another version first.");
-        }
+            if ($template->published_version_id === $version->id) {
+                throw new InvalidArgumentException("Version {$number} of [{$key}] is live. Unpublish the template or publish another version first.");
+            }
 
-        return DB::transaction(function () use ($template, $version): int {
             $version->delete();
             $remaining = $this->versionsOf($template)->count();
 
@@ -147,13 +153,13 @@ class TemplateVersions
 
     public function deleteTemplate(string $key): void
     {
-        $template = $this->templateOrFail($key);
+        DB::transaction(function () use ($key): void {
+            $template = $this->lockedTemplateOrFail($key);
 
-        if ($template->published_version_id !== null) {
-            throw new InvalidArgumentException("Email template [{$key}] is live. Unpublish it first.");
-        }
+            if ($template->published_version_id !== null) {
+                throw new InvalidArgumentException("Email template [{$key}] is live. Unpublish it first.");
+            }
 
-        DB::transaction(function () use ($template): void {
             $this->versionsOf($template)->delete();
             $template->delete();
         });
@@ -162,6 +168,15 @@ class TemplateVersions
     protected function templateOrFail(string $key): EmailTemplate
     {
         return EmailTemplate::query()->where('key', $key)->first()
+            ?? throw new InvalidArgumentException("Email template [{$key}] has no saved versions.");
+    }
+
+    /**
+     * Holds the template row until the transaction ends, so a publish cannot point at a version that a delete is removing.
+     */
+    protected function lockedTemplateOrFail(string $key): EmailTemplate
+    {
+        return EmailTemplate::query()->where('key', $key)->lockForUpdate()->first()
             ?? throw new InvalidArgumentException("Email template [{$key}] has no saved versions.");
     }
 
