@@ -117,6 +117,19 @@ See [docs/mcp.md](docs/mcp.md). The local server handle defaults to `mail-builde
 php artisan mcp:start mail-builder
 ```
 
+## Try it locally
+
+The workbench app seeds one live version and one newer draft of the welcome email.
+
+```bash
+composer build
+vendor/bin/testbench migrate:fresh --seed
+vendor/bin/testbench serve
+vendor/bin/testbench mail-builder:token publisher
+```
+
+Sign in at `/admin` with `admin@example.com` and `password` to see the display-only admin. The last command prints a Sanctum token for the MCP endpoint at `/mcp/mail-builder`. Pass `designer` instead of `publisher` for a token that cannot publish or unpublish.
+
 ## Testing
 
 ```bash

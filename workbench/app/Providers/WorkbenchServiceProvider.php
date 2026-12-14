@@ -3,6 +3,8 @@
 namespace Workbench\App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Laravel\Mcp\Facades\Mcp;
+use Tapp\FilamentMailBuilder\Mcp\MailBuilderServer;
 use Workbench\App\Mail\WelcomeEmail;
 
 class WorkbenchServiceProvider extends ServiceProvider
@@ -14,6 +16,6 @@ class WorkbenchServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        //
+        Mcp::web('/mcp/mail-builder', MailBuilderServer::class)->middleware('auth:sanctum');
     }
 }

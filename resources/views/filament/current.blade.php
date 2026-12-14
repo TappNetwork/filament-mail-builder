@@ -6,7 +6,7 @@
             <x-filament::section>
                 <x-slot name="heading">Live · v{{ $live['number'] }}</x-slot>
                 <x-slot name="description">Recipients get this email. Saved {{ $live['saved'] }}@if (filled($live['note'])) · {{ $live['note'] }}@endif</x-slot>
-                <div wire:key="live-{{ $live['id'] }}">
+                <div wire:key="live-{{ $live['id'] }}" wire:ignore>
                     @include('filament-mail-builder::filament.preview', ['modes' => $live['modes']])
                 </div>
             </x-filament::section>
@@ -21,7 +21,7 @@
             <x-filament::section>
                 <x-slot name="heading">Latest draft · v{{ $draft['number'] }}</x-slot>
                 <x-slot name="description">Not sent to recipients. Saved {{ $draft['saved'] }}@if (filled($draft['note'])) · {{ $draft['note'] }}@endif</x-slot>
-                <div wire:key="draft-{{ $draft['id'] }}">
+                <div wire:key="draft-{{ $draft['id'] }}" wire:ignore>
                     @include('filament-mail-builder::filament.preview', ['modes' => $draft['modes']])
                 </div>
             </x-filament::section>
