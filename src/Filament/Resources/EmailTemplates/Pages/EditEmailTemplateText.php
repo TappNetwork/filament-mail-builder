@@ -108,7 +108,6 @@ class EditEmailTemplateText extends Page
                 ->toolbarButtons([$region->allowsLinks() ? ['bold', 'italic', 'link'] : ['bold', 'italic'], ['mergeTags']])
                 ->plugins([new VariablesRichContentPlugin])
                 ->mergeTags($tags)
-                ->activePanel($tags === [] ? null : 'mergeTags')
                 ->live(debounce: 600),
             $this->regions(),
         ));

@@ -22,6 +22,9 @@ export default Extension.create({
                             dom.setAttribute('data-type', 'mergeTag')
                             dom.setAttribute('data-id', node.attrs.id)
                             dom.draggable = true
+                            // Filament styles the chip inline-block, which sits 2px taller than the text and grows its line.
+                            dom.style.display = 'inline'
+                            dom.style.whiteSpace = 'nowrap'
                             dom.textContent = labelOf(node.attrs.id)
 
                             return { dom }

@@ -124,6 +124,12 @@ describe('Edit text page', function () {
             ->assertSee('draggable-merge-tag.js');
     });
 
+    it('keeps the Variables panel closed until the toolbar button opens it', function () {
+        Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()])
+            ->assertSee('activePanel: null', false)
+            ->assertDontSee("activePanel: 'mergeTags'", false);
+    });
+
     it('opens preview links in a new tab', function () {
         Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()])
             ->assertSee('allow-popups-to-escape-sandbox', false)
