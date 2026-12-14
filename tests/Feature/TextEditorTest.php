@@ -132,6 +132,24 @@ describe('content blocks', function () {
             ->and(strpos($out, 'Open your account'))->toBeLessThan(strpos($out, 'Hello {{ first_name }}'));
     });
 
+    it('puts a paragraph-sized spacer after a button when a block follows it, and finds the list again', function () {
+        $html = welcomeSource();
+        $list = ContentBlocks::find($html);
+        [$heading, $paragraph, $button] = items($html);
+        $second = ['kind' => BlockKind::Button, 'source' => null, 'text' => '<p>Second</p>', 'href' => 'https://example.com/2'];
+
+        $out = ContentBlocks::apply($html, $list, [$heading, $paragraph, $button, $second, $paragraph], VARS);
+        $spacer = '<table role="presentation" data-mb-spacer="" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="height:24px;line-height:24px;font-size:24px;">&nbsp;</td></tr></table>';
+        $again = ContentBlocks::find($out);
+
+        expect(substr_count($out, $spacer))->toBe(2)
+            ->and(array_map(fn ($b) => $b->kind, $again->blocks))->toBe([BlockKind::Heading, BlockKind::Paragraph, BlockKind::Button, BlockKind::Button, BlockKind::Paragraph])
+            ->and(ContentBlocks::apply($out, $again, items($out), VARS))->toBe($out);
+
+        [$h, $pa, $b1, $b2] = items($out);
+        expect(substr_count(ContentBlocks::apply($out, $again, [$b2, $h, $pa, $b1], VARS), 'data-mb-spacer'))->toBe(1);
+    });
+
     it('copies the theme button markup for a new button when the template has none', function () {
         $html = str_replace(substr(welcomeSource(), strpos(welcomeSource(), '<table role="presentation" cellpadding'), strpos(welcomeSource(), '</table>', strpos(welcomeSource(), '<table role="presentation" cellpadding')) + 8 - strpos(welcomeSource(), '<table role="presentation" cellpadding')), '', welcomeSource());
         $list = ContentBlocks::find($html);

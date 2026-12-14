@@ -15,6 +15,7 @@ final readonly class ContentBlockList
         public int $end,
         public array $blocks,
         public string $separator,
+        public string $spacer,
     ) {}
 
     public function contains(TextRegion $region): bool

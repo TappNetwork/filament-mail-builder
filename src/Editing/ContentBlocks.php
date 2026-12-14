@@ -10,9 +10,15 @@ namespace Tapp\FilamentMailBuilder\Editing;
  * Blocks keep their own bytes and the whitespace before them while they stay in their original order and text, so a
  * save that changes nothing leaves the source byte-identical. Moved and new blocks are joined with the template's
  * usual separator.
+ *
+ * A button table has no bottom margin, so a moved or new block after a button gets a spacer table as tall as the
+ * template's paragraph gap. The spacer belongs to the whitespace before the next block, so it is found again on the
+ * next edit and dropped when that block moves away from the button.
  */
 final class ContentBlocks
 {
+    private const SPACER = '<table role="presentation" data-mb-spacer="" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="height:{px}px;line-height:{px}px;font-size:{px}px;">&nbsp;</td></tr></table>';
+
     private const TEXT_TAGS = ['p' => BlockKind::Paragraph, 'h1' => BlockKind::Heading, 'h2' => BlockKind::Heading, 'h3' => BlockKind::Heading, 'h4' => BlockKind::Heading, 'h5' => BlockKind::Heading, 'h6' => BlockKind::Heading];
 
     public static function find(string $html): ?ContentBlockList
@@ -59,10 +65,18 @@ final class ContentBlocks
         $runs = [];
         $run = [];
         $cursor = $container['start'];
+        $leadStart = $cursor;
         foreach ($children as $child) {
-            $lead = substr($html, $cursor, $child['outerStart'] - $cursor);
-            $block = trim($lead) === '' ? self::block($html, $elements, $child, $lead) : null;
+            $gap = substr($html, $cursor, $child['outerStart'] - $cursor);
             $cursor = $child['outerEnd'];
+
+            if (trim($gap) === '' && $run !== [] && $child['name'] === 'table' && preg_match('/^<table\b[^>]*\sdata-mb-spacer\b/i', substr($html, $child['outerStart'], 200))) {
+                continue;
+            }
+
+            $lead = substr($html, $leadStart, $child['outerStart'] - $leadStart);
+            $leadStart = $cursor;
+            $block = trim(self::withoutSpacers($lead)) === '' ? self::block($html, $elements, $child, $lead) : null;
 
             if ($block === null) {
                 $runs[] = $run;
@@ -84,7 +98,9 @@ final class ContentBlocks
 
         $blocks = array_map(fn (array $entry): ContentBlock => $entry[0], $best);
 
-        return new ContentBlockList($best[0][1], $best[count($best) - 1][2], $blocks, ($blocks[1] ?? $blocks[0])->lead);
+        $paragraph = array_values(array_filter($blocks, fn (ContentBlock $b): bool => $b->kind === BlockKind::Paragraph))[0] ?? BlockKind::Paragraph->fallback();
+
+        return new ContentBlockList($best[0][1], $best[count($best) - 1][2], $blocks, self::withoutSpacers(($blocks[1] ?? $blocks[0])->lead), str_replace('{px}', (string) self::bottomMargin($paragraph->before), self::SPACER));
     }
 
     /**
@@ -95,6 +111,7 @@ final class ContentBlocks
     {
         $out = '';
         $previous = -1;
+        $afterButton = false;
 
         foreach ($items as $item) {
             $source = $item['source'] !== null && isset($list->blocks[$item['source']]) && $list->blocks[$item['source']]->kind === $item['kind'] ? $item['source'] : null;
@@ -106,7 +123,11 @@ final class ContentBlocks
             $sameText = $source !== null && $text === TextRegions::fromEditor(TextRegions::toEditor($block->text, $variables), $variables, $block->allowsLinks());
             $sameHref = $source !== null && ($block->href === null || trim((string) $item['href']) === $block->link());
 
-            $lead = $source !== null && $source === $previous + 1 ? $block->lead : $list->separator;
+            $lead = match (true) {
+                $source !== null && $source === $previous + 1 => $block->lead,
+                $afterButton => $list->separator.$list->spacer.$list->separator,
+                default => $list->separator,
+            };
             $body = match (true) {
                 $sameText && $sameHref => substr($block->raw, strlen($block->lead)),
                 default => $block->render($sameText ? $block->text : $text, $block->href === null && $item['kind'] !== BlockKind::Button ? null : ($sameHref ? $block->href : htmlspecialchars($href ?? '#', ENT_QUOTES | ENT_HTML5, 'UTF-8'))),
@@ -114,6 +135,7 @@ final class ContentBlocks
 
             $out .= $lead.$body;
             $previous = $source ?? -2;
+            $afterButton = $item['kind'] === BlockKind::Button;
         }
 
         return substr_replace($html, $out, $list->start, $list->end - $list->start);
@@ -133,6 +155,34 @@ final class ContentBlocks
         }
 
         return preg_match('/^https?:\/\/[^\s<>"\'`{}]+$/i', $input) ? $input : null;
+    }
+
+    private static function withoutSpacers(string $lead): string
+    {
+        return (string) preg_replace('/<table\b[^>]*\sdata-mb-spacer\b.*?<\/table>/is', '', $lead);
+    }
+
+    /** The bottom margin of a paragraph's inline style in px, or 16 when it has none. */
+    private static function bottomMargin(string $openTag): int
+    {
+        if (preg_match('/margin-bottom\s*:\s*(\d+)px/i', $openTag, $m)) {
+            return (int) $m[1];
+        }
+
+        if (preg_match('/[;"\s]margin\s*:\s*([^;"]+)/i', $openTag, $m)) {
+            $values = preg_split('/\s+/', trim($m[1])) ?: [];
+            $bottom = $values[2] ?? $values[0] ?? '';
+
+            if (preg_match('/^(\d+)px$/', $bottom, $px)) {
+                return (int) $px[1];
+            }
+
+            if ($bottom === '0') {
+                return 0;
+            }
+        }
+
+        return 16;
     }
 
     /**
