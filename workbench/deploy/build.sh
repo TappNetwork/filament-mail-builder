@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the workbench demo app so Laravel Cloud can serve it from this package repo.
-# Needs APP_KEY. Set MAIL_BUILDER_DEMO_TOKEN (a long random string) to get a publisher token you know in advance.
+# Put the SHA-256 of a long random secret in workbench/deploy/token.sha256 to get a publisher token you know in advance (the first token, so the bearer is 1|<secret>).
 set -euo pipefail
 
 composer install --no-interaction --prefer-dist --optimize-autoloader
@@ -14,8 +14,8 @@ export TESTBENCH_WORKING_PATH="$PWD"
 vendor/bin/testbench migrate:fresh --force --seeder='Workbench\Database\Seeders\DatabaseSeeder'
 vendor/bin/testbench filament:assets
 
-if [ -n "${MAIL_BUILDER_DEMO_TOKEN:-}" ]; then
-    vendor/bin/testbench mail-builder:token publisher --plain="$MAIL_BUILDER_DEMO_TOKEN" > /dev/null
+if [ -f workbench/deploy/token.sha256 ]; then
+    vendor/bin/testbench mail-builder:token publisher --sha256="$(tr -d '[:space:]' < workbench/deploy/token.sha256)" > /dev/null
 fi
 
 rm -rf public
