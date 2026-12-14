@@ -16,7 +16,10 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 use Tapp\FilamentMailBuilder\Support\ThemeRepository;
+use Tapp\FilamentMailBuilder\Support\ThemeSchema;
 use UnitEnum;
 
 /**
@@ -49,6 +52,16 @@ class ManageMailBuilderTheme extends Page
         return (int) config('filament-mail-builder.navigation_sort', 50) + 1;
     }
 
+    /**
+     * Open to every panel user unless the app names a gate in filament-mail-builder.authorization.theme.
+     */
+    public static function canAccess(): bool
+    {
+        $gate = config('filament-mail-builder.authorization.theme');
+
+        return ! is_string($gate) || $gate === '' || Gate::allows($gate);
+    }
+
     public function mount(): void
     {
         $this->form->fill(app(ThemeRepository::class)->resolved());
@@ -67,23 +80,23 @@ class ManageMailBuilderTheme extends Page
                 Section::make('Colors & layout')
                     ->columns(2)
                     ->schema([
-                        TextInput::make('content_width')->numeric()->required()->minValue(1)->maxValue(800),
-                        TextInput::make('font_size')->numeric()->required()->minValue(1)->maxValue(32),
-                        TextInput::make('background_color')->required(),
-                        TextInput::make('body_color')->required(),
-                        TextInput::make('text_color')->required(),
-                        TextInput::make('muted_color')->required(),
-                        TextInput::make('link_color')->required(),
-                        TextInput::make('button_background')->required(),
-                        TextInput::make('button_text')->required(),
-                        TextInput::make('font_family')->required()->columnSpanFull(),
+                        static::field('content_width'),
+                        static::field('font_size'),
+                        static::field('background_color'),
+                        static::field('body_color'),
+                        static::field('text_color'),
+                        static::field('muted_color'),
+                        static::field('link_color'),
+                        static::field('button_background'),
+                        static::field('button_text'),
+                        static::field('font_family')->columnSpanFull(),
                     ]),
                 Section::make('Logo')
                     ->columns(2)
                     ->schema([
-                        TextInput::make('logo_url')->label('Logo URL')->columnSpanFull(),
-                        TextInput::make('logo_alt')->label('Logo alt'),
-                        TextInput::make('logo_width')->numeric()->minValue(1)->maxValue(600),
+                        static::field('logo_url')->label('Logo URL')->columnSpanFull(),
+                        static::field('logo_alt')->label('Logo alt'),
+                        static::field('logo_width'),
                     ]),
                 Section::make('Required footer')
                     ->schema([
@@ -95,9 +108,34 @@ class ManageMailBuilderTheme extends Page
             ]);
     }
 
+    /**
+     * Required and min/max come from ThemeSchema, the same rules save-theme-tool gets, so the two cannot drift.
+     */
+    protected static function field(string $key): TextInput
+    {
+        $rules = ThemeSchema::definition()[$key];
+        $field = TextInput::make($key)->required($rules['required'] ?? false);
+
+        if ($rules['type'] === 'integer') {
+            $field->numeric()->minValue($rules['min'] ?? 1)->maxValue($rules['max'] ?? null);
+        }
+
+        return $field;
+    }
+
     public function save(): void
     {
-        app(ThemeRepository::class)->replace($this->form->getState());
+        try {
+            app(ThemeRepository::class)->replace($this->form->getState());
+        } catch (InvalidArgumentException $exception) {
+            Notification::make()
+                ->title('Theme not saved')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         Notification::make()
             ->title('Brand theme saved')

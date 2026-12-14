@@ -1,6 +1,6 @@
 # MCP tools
 
-Agents design, publish and retire emails through seven Laravel MCP tools. The Filament admin only displays the result. The package registers a local STDIO server named `mail-builder`. For remote agents, register a web route in the app behind token auth:
+Agents design, publish and retire emails, and change the brand theme, through nine Laravel MCP tools. The Filament admin only displays the result. The package registers a local STDIO server named `mail-builder`. For remote agents, register a web route in the app behind token auth:
 
 ```php
 use Laravel\Mcp\Facades\Mcp;
@@ -42,12 +42,18 @@ The live version cannot be deleted. Unpublish first. A template with no versions
 | `preview-template-tool` | `key`, and `version` or unsaved `subject` plus `html`; `sample_data_json`, `variables` (`highlighted`, the default, or `raw`) and `width` (320 to 1200, default 600) optional | A PNG image part, plus `content_hash`, `variables`, rendered `subject`, the `source_html` you would save (never the highlighted render) and `text`, `preview_url` (signed, 30 minutes, omitted when `sample_data_json` is set), `lint` errors and warnings, and `image` (`attached` or why not) |
 | `publish-template-tool` | `key`, `version`, `content_hash` | `version`, `content_hash`, `status: published`, `published_at`. A hash mismatch returns a tool error |
 | `unpublish-template-tool` | `key` | `status: unpublished` and `previously_published_version` (null when none was live) |
+| `get-theme-tool` | none | `theme` (every field, current value), `saved_fields` (the rest come from config), and `fields` (type, description, required, hex, min and max per field) |
+| `save-theme-tool` | any theme fields (only the ones to change) | `theme`, `changed_fields`, `warnings`. Same rules as the Brand theme page. Invalid or unknown fields return a tool error and save nothing. Needs `mail-builder:publish` |
 | `delete-template-tool` | `key`, `version` (optional) | `deleted` (`version` or `template`), `version` when one version went, and `remaining_versions`. Refuses the live version. Needs `mail-builder:publish` for a version that was ever published or a whole template |
+
+## Brand theme
+
+The theme is design guidance plus the required footer. It is not rendered into saved versions, so `save-theme-tool` never changes a live email. A new `footer_html` makes every later save include its text, so after changing the footer, save new versions that contain it and publish them. The Brand theme page in the admin edits the same theme with the same rules.
 
 ## Abilities
 
 Each tool is its own token ability, named after the tool. Give a design agent a token without `publish-template-tool`, and nothing it does can change a sent email.
 
-Publishing has a second, dedicated ability. `publish-template-tool`, `unpublish-template-tool`, and `delete-template-tool` when it deletes a version that was ever published or a whole template also require the request to use a Sanctum token that lists `mail-builder:publish` (`filament-mail-builder.mcp.publish_ability`). The tool refuses requests with no token, a wildcard (`*`) token, and a token that only has the tool-name ability, so gating by tool name or `*` is not enough. A publisher token needs both `publish-template-tool` (to call the tool) and `mail-builder:publish`.
+Publishing has a second, dedicated ability. `publish-template-tool`, `unpublish-template-tool`, `save-theme-tool`, and `delete-template-tool` when it deletes a version that was ever published or a whole template also require the request to use a Sanctum token that lists `mail-builder:publish` (`filament-mail-builder.mcp.publish_ability`). The tool refuses requests with no token, a wildcard (`*`) token, and a token that only has the tool-name ability, so gating by tool name or `*` is not enough. A publisher token needs both `publish-template-tool` (to call the tool) and `mail-builder:publish`.
 
 The Filament admin has no write actions, so there is no gate to configure.

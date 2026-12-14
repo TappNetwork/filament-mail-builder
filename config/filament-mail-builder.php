@@ -122,4 +122,18 @@ return [
         'publish_ability' => 'mail-builder:publish',
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Authorization
+    |--------------------------------------------------------------------------
+    |
+    | Name a gate here to limit who can open the Brand theme page, for example
+    | Gate::define('manageMailBuilderTheme', fn (User $user) => $user->isAdmin()).
+    | Null leaves it open to every user who can reach the panel.
+    |
+    */
+    'authorization' => [
+        'theme' => null,
+    ],
+
 ];
