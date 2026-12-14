@@ -5,12 +5,17 @@ namespace Workbench\Database\Seeders;
 use Illuminate\Database\Seeder;
 use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
+use Workbench\App\Models\User;
 use Workbench\Database\Factories\UserFactory;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(TemplateVersions $versions, ThemeRepository $themes): void
     {
+        if (User::query()->where('email', 'admin@example.com')->exists()) {
+            return;
+        }
+
         UserFactory::new()->create([
             'name' => 'Demo Admin',
             'email' => 'admin@example.com',
