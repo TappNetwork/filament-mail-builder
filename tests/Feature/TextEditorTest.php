@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
+use Tapp\FilamentMailBuilder\Editing\BlockKind;
+use Tapp\FilamentMailBuilder\Editing\ContentBlocks;
 use Tapp\FilamentMailBuilder\Editing\TextRegions;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\EditEmailTemplateText;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ViewEmailTemplate;
@@ -89,6 +91,76 @@ describe('text regions', function () {
     });
 });
 
+/** Page items for every original block, in order, with the given changes. */
+function items(string $html, array $vars = VARS): array
+{
+    return array_map(fn ($b, $i) => ['kind' => $b->kind, 'source' => $i, 'text' => TextRegions::toEditor($b->text, $vars), 'href' => $b->link()], ContentBlocks::find($html)->blocks, array_keys(ContentBlocks::find($html)->blocks));
+}
+
+describe('content blocks', function () {
+    it('finds the heading, paragraph and button run and leaves the preheader, logo and footer out', function () {
+        $list = ContentBlocks::find(welcomeSource());
+
+        expect(array_map(fn ($b) => $b->kind, $list->blocks))->toBe([BlockKind::Heading, BlockKind::Paragraph, BlockKind::Button])
+            ->and($list->blocks[2]->link())->toBe('{{ action_url }}')
+            ->and(substr(welcomeSource(), $list->start, $list->end - $list->start))->not->toContain('theme.logo')->not->toContain('theme.footer');
+    });
+
+    it('writes back the same bytes when nothing changed', function () {
+        $html = welcomeSource();
+
+        expect(ContentBlocks::apply($html, ContentBlocks::find($html), items($html), VARS))->toBe($html);
+    });
+
+    it('moves, adds and deletes blocks and keeps every byte outside the list', function () {
+        $html = welcomeSource();
+        $list = ContentBlocks::find($html);
+        [$heading, $paragraph, $button] = items($html);
+        $new = [
+            $button,
+            ['kind' => BlockKind::Paragraph, 'source' => null, 'text' => '<p>Questions? Reply to this email.</p>', 'href' => null],
+            $heading,
+        ];
+
+        $out = ContentBlocks::apply($html, $list, $new, VARS);
+        $tail = strlen($html) - $list->end;
+
+        expect(substr($out, 0, $list->start))->toBe(substr($html, 0, $list->start))
+            ->and(substr($out, -$tail))->toBe(substr($html, -$tail))
+            ->and($out)->not->toContain('Welcome to {{ company }}. Your account is ready.')
+            ->and($out)->toContain('<p style="margin:0 0 24px;">Questions? Reply to this email.</p>')
+            ->and(strpos($out, 'Open your account'))->toBeLessThan(strpos($out, 'Hello {{ first_name }}'));
+    });
+
+    it('copies the theme button markup for a new button when the template has none', function () {
+        $html = str_replace(substr(welcomeSource(), strpos(welcomeSource(), '<table role="presentation" cellpadding'), strpos(welcomeSource(), '</table>', strpos(welcomeSource(), '<table role="presentation" cellpadding')) + 8 - strpos(welcomeSource(), '<table role="presentation" cellpadding')), '', welcomeSource());
+        $list = ContentBlocks::find($html);
+        $out = ContentBlocks::apply($html, $list, [...items($html), ['kind' => BlockKind::Button, 'source' => null, 'text' => '<p>Go</p>', 'href' => 'https://example.com/a?b=1&c=2']], VARS);
+
+        expect(count($list->blocks))->toBe(2)
+            ->and($out)->toContain('{{ theme.button_background }}')
+            ->and($out)->toContain('<a href="https://example.com/a?b=1&amp;c=2" style="display:inline-block;padding:12px 24px;color:{{ theme.button_text }};');
+    });
+
+    it('accepts only http(s) links or a declared variable for a button', function (string $input, ?string $expected) {
+        expect(ContentBlocks::href($input, VARS))->toBe($expected);
+    })->with([
+        'https' => ['https://example.com/x', 'https://example.com/x'],
+        'http' => [' http://example.com ', 'http://example.com'],
+        'variable' => ['{{action_url}}', '{{ action_url }}'],
+        'undeclared variable' => ['{{ ssn }}', null],
+        'javascript' => ['javascript:alert(1)', null],
+        'mailto' => ['mailto:a@b.com', null],
+        'relative' => ['/forms/a.pdf', null],
+        'quote' => ['https://a.com/"onmouseover=x', null],
+        'empty' => ['', null],
+    ]);
+
+    it('leaves templates whose agent marked editable text to the text fields', function () {
+        expect(ContentBlocks::find(str_replace('<p style="margin:0 0 24px;">', '<p data-mb-editable="intro" style="margin:0 0 24px;">', welcomeSource())))->toBeNull();
+    });
+});
+
 describe('preview frame', function () {
     it('opens links in a new tab by adding a base target to the frame copy only', function (string $html, string $expected) {
         expect(PreviewFrame::linksOpenInNewTab($html))->toBe($expected);
@@ -112,8 +184,10 @@ describe('Edit text page', function () {
     it('opens every field as a paragraph document with its variables as chips', function () {
         $page = Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()]);
 
-        foreach (['h1-1', 'p-1', 'a-1'] as $key) {
-            expect($page->get("data.regions.{$key}.content.0.type"))->toBe('paragraph');
+        expect($page->get('data.regions.div-1.content.0.type'))->toBe('paragraph');
+
+        foreach ($page->get('data.blocks') as $block) {
+            expect($block['data']['text']['content'][0]['type'])->toBe('paragraph');
         }
     });
 
@@ -137,8 +211,9 @@ describe('Edit text page', function () {
     });
 
     it('saves edited text and a moved variable as a new draft and leaves the live version alone', function () {
-        Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()])
-            ->set('data.regions.p-1', '<p>Your account is ready, '.chip('company').' welcomes you.</p>')
+        $page = Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()]);
+        $paragraph = array_keys($page->get('data.blocks'))[1];
+        $page->set("data.blocks.{$paragraph}.data.text", '<p>Your account is ready, '.chip('company').' welcomes you.</p>')
             ->call('save')
             ->assertHasNoErrors();
 
@@ -152,13 +227,49 @@ describe('Edit text page', function () {
     });
 
     it('shows lint errors inline and saves nothing', function () {
-        Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()])
-            ->set('data.regions.p-1', '<p>Your number is {{ ssn }}</p>')
+        $page = Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()]);
+        $page->set('data.regions.div-1', '<p>Your number is {{ ssn }}</p>')
             ->call('save')
             ->assertSee('Not saved. Fix these first:')
             ->assertSee('ssn');
 
         expect(app(TemplateVersions::class)->find('auth.welcome', 2))->toBeNull();
+    });
+
+    it('saves added, moved and deleted blocks with button links as a Blocks draft', function () {
+        $page = Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()]);
+        [$heading, $paragraph, $button] = array_keys($blocks = $page->get('data.blocks'));
+        $blocks[$button]['data']['href'] = 'https://example.com/start';
+        $page->set('data.blocks', [
+            $button => $blocks[$button],
+            'new-heading' => ['type' => 'heading', 'data' => ['source' => null, 'text' => '<p>Next steps</p>', 'href' => null]],
+            $heading => $blocks[$heading],
+        ])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $draft = app(TemplateVersions::class)->find('auth.welcome', 2);
+
+        expect($draft->note)->toBe('Blocks edited by Casey Admin')
+            ->and($draft->html)->toContain('<a href="https://example.com/start"')
+            ->and($draft->html)->toContain('<h1 style="margin:0 0 16px;font-size:24px;line-height:32px;">Next steps</h1>')
+            ->and($draft->html)->not->toContain('Your account is ready.')
+            ->and(strpos($draft->html, 'Open your account'))->toBeLessThan(strpos($draft->html, 'Next steps'))
+            ->and($draft->html)->toContain('{{ theme.logo }}')
+            ->and($draft->html)->toContain('{{ theme.footer }}');
+    });
+
+    it('takes a declared variable as a button link and refuses anything else', function () {
+        $page = Livewire::test(EditEmailTemplateText::class, ['record' => $this->template->getRouteKey()]);
+        $button = array_keys($page->get('data.blocks'))[2];
+
+        $page->set("data.blocks.{$button}.data.href", 'javascript:alert(1)')
+            ->call('save')
+            ->assertSee('Button 1 link must be a full http(s) address or one of {{ first_name }}, {{ company }}, {{ action_url }}.');
+        expect(app(TemplateVersions::class)->find('auth.welcome', 2))->toBeNull();
+
+        $page->set("data.blocks.{$button}.data.href", '{{ company }}')->call('save');
+        expect(app(TemplateVersions::class)->find('auth.welcome', 2)->html)->toContain('<a href="{{ company }}"');
     });
 
     it('says when nothing changed', function () {

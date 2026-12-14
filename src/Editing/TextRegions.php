@@ -186,7 +186,7 @@ final class TextRegions
      *
      * @return list<array{name: string, start: int, end: int, outerStart: int, outerEnd: int, block: bool, body: bool, marker: string|null}>
      */
-    private static function elements(string $html): array
+    public static function elements(string $html): array
     {
         preg_match_all('/<!--.*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/s', $html, $tokens, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
 
