@@ -4,9 +4,11 @@ namespace Tapp\FilamentMailBuilder\Linting;
 
 use DOMDocument;
 use DOMElement;
+use Tapp\FilamentMailBuilder\Rendering\ThemeTags;
 use Tapp\FilamentMailBuilder\Rendering\UrlPolicy;
 use Tapp\FilamentMailBuilder\Rendering\VariableInterpolator;
 use Tapp\FilamentMailBuilder\Support\ThemeRepository;
+use Tapp\FilamentMailBuilder\Support\ThemeSchema;
 use Tapp\FilamentMailBuilder\Templates\TemplateDefinition;
 
 /**
@@ -52,7 +54,9 @@ class HtmlLinter
             $errors[] = 'The HTML contains preview highlight markup ('.VariableInterpolator::HIGHLIGHT_ATTRIBUTE.'). Save your source HTML with {{ variable }} tags, not a rendered preview.';
         }
 
-        if ($this->interpolator->hasMalformedTag($subject."\n".$html)) {
+        $this->lintThemeTags($subject, $html, $errors, $warnings);
+
+        if ($this->interpolator->hasMalformedTag(ThemeTags::neutralize($subject."\n".$html))) {
             $errors[] = 'A {{ or }} is not part of a valid variable tag. Write variables as {{ name }}: letters, digits and underscores only, with exactly two braces.';
         }
 
@@ -99,13 +103,98 @@ class HtmlLinter
             $warnings[] = 'CSS position, float, flex or grid layout breaks in Outlook and some webmail. Use tables.';
         }
 
-        $footer = $this->requiredFooterText();
-
-        if ($footer !== '' && ! str_contains($this->normalizedText($html), $footer)) {
-            $errors[] = 'The required brand footer is missing. Copy required_footer_html from get-guide into the email.';
-        }
+        $this->lintFooter($html, $errors, $warnings);
 
         return new LintResult(array_values(array_unique($errors)), array_values(array_unique($warnings)));
+    }
+
+    /**
+     * Theme tags let saved HTML follow the brand theme instead of copying it.
+     *
+     * @param  list<string>  $errors
+     * @param  list<string>  $warnings
+     */
+    protected function lintThemeTags(string $subject, string $html, array &$errors, array &$warnings): void
+    {
+        $available = ThemeTags::available();
+
+        foreach (ThemeTags::names($html) as $name) {
+            if (! in_array($name, $available, true)) {
+                $errors[] = sprintf('{{ theme.%s }} is not a theme tag. Available: %s.', $name, implode(', ', array_map(fn (string $tag): string => 'theme.'.$tag, $available)));
+            }
+        }
+
+        if (ThemeTags::names($subject) !== []) {
+            $errors[] = 'Theme tags only work in the HTML, not the subject.';
+        }
+
+        $blocks = implode('|', array_map('preg_quote', ThemeTags::blocks()));
+        $blockTag = '\{\{\s*theme\.('.$blocks.')\s*\}\}';
+
+        foreach ($this->tagsAsWritten($html) as $tag) {
+            if (preg_match('/'.$blockTag.'/', $tag) === 1) {
+                $errors[] = 'Theme block tags like {{ theme.footer }} and {{ theme.logo }} expand to markup, so they go in the body, not inside a tag.';
+
+                break;
+            }
+        }
+
+        if (preg_match('#<(style|title)\b[^>]*>(?:(?!</\1).)*'.$blockTag.'#is', $html) === 1) {
+            $errors[] = 'Theme block tags like {{ theme.footer }} and {{ theme.logo }} expand to markup, so they cannot go in <style> or <title>.';
+        }
+
+        $theme = $this->themes->resolved();
+        $found = [];
+
+        foreach (ThemeSchema::tagKeys() as $key) {
+            $value = strtolower(trim((string) ($theme[$key] ?? '')));
+
+            if (str_starts_with($value, '#') && stripos($html, $value) !== false) {
+                $found[$value][] = 'theme.'.$key;
+            }
+        }
+
+        foreach ($found as $value => $tags) {
+            $warnings[] = sprintf('The color %s is written into the HTML and matches %s. Use the theme tag so a theme change reaches this email.', $value, implode(' or ', $tags));
+        }
+    }
+
+    /**
+     * A footer from the theme belongs in the email as {{ theme.footer }}, so a footer change reaches mail that is already live.
+     *
+     * @param  list<string>  $errors
+     * @param  list<string>  $warnings
+     */
+    protected function lintFooter(string $html, array &$errors, array &$warnings): void
+    {
+        $footer = $this->requiredFooterText();
+
+        if ($footer === '') {
+            return;
+        }
+
+        $hasTag = in_array(ThemeTags::FOOTER, ThemeTags::names($html), true);
+        $hasText = str_contains($this->normalizedText($html), $footer);
+
+        if (! $hasTag && ! $hasText) {
+            $errors[] = 'The brand footer is missing. Put {{ theme.footer }} where the footer goes. The app fills it from the brand theme, so footer changes reach live mail.';
+        } elseif (! $hasTag) {
+            $warnings[] = 'The footer text is typed into this email, so a footer change will not reach it. Replace it with {{ theme.footer }}.';
+        } elseif ($hasText) {
+            $warnings[] = 'The footer text appears here as well as in {{ theme.footer }}, so recipients would see it twice. Remove the typed copy.';
+        }
+    }
+
+    /**
+     * Whole tags as written, quoted values included.
+     *
+     * @return list<string>
+     */
+    protected function tagsAsWritten(string $html): array
+    {
+        preg_match_all('/<[a-zA-Z][^\s>\/]*(?:"[^"]*"|\'[^\']*\'|[^>"\'])*+>/', $html, $tags);
+
+        return $tags[0];
     }
 
     /**
@@ -194,7 +283,7 @@ class HtmlLinter
     protected function hasVariableOutsideQuotedValue(string $html): bool
     {
         foreach ($this->unquotedTagText($html) as $tag) {
-            if (preg_match(VariableInterpolator::PATTERN, $tag) === 1) {
+            if (preg_match(VariableInterpolator::PATTERN, $tag) === 1 || preg_match(ThemeTags::PATTERN, $tag) === 1) {
                 return true;
             }
         }

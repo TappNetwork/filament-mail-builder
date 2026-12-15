@@ -1,9 +1,7 @@
 <?php
 
-use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\EmailTemplateResource;
@@ -24,8 +22,6 @@ beforeEach(function () {
         'password' => bcrypt('password'),
     ]));
 
-    Gate::define('publishEmailTemplate', fn (User $user): bool => $user->email === 'admin@example.com');
-
     $versions = app(TemplateVersions::class);
     $this->v1 = $versions->save('auth.welcome', 'Welcome v1', welcomeHtml())->version;
     $this->v2 = $versions->save('auth.welcome', 'Welcome v2', welcomeHtml())->version;
@@ -36,7 +32,10 @@ it('lists templates read-only', function () {
     Livewire::test(ListEmailTemplates::class)
         ->assertOk()
         ->assertCanSeeTableRecords([$this->template])
-        ->assertActionDoesNotExist('create');
+        ->assertActionDoesNotExist('create')
+        ->assertTableActionDoesNotExist('edit', record: $this->template)
+        ->assertTableActionDoesNotExist('delete', record: $this->template)
+        ->assertTableActionExists('view', record: $this->template);
 
     expect(EmailTemplateResource::canCreate())->toBeFalse()
         ->and(EmailTemplateResource::hasPage('edit'))->toBeFalse();
@@ -45,11 +44,6 @@ it('lists templates read-only', function () {
 function viewTemplate(array $query = [])
 {
     return Livewire::withQueryParams($query)->test(ViewEmailTemplate::class, ['record' => test()->template->getRouteKey()]);
-}
-
-function publishFromPage($page, $version, ?string $hash = null)
-{
-    return $page->callAction(TestAction::make('publish')->arguments(['version' => $version->number, 'hash' => $hash ?? $version->content_hash]));
 }
 
 it('heads the page with the template name, when it is sent and its key', function () {
@@ -61,33 +55,68 @@ it('heads the page with the template name, when it is sent and its key', functio
         ->assertDontSee('Published version');
 });
 
-it('shows the newest version inline when nothing is live', function () {
+it('shows the latest draft and says so when nothing is live', function () {
     viewTemplate()
-        ->assertSee(['Welcome v2', 'Draft', 'Sample values', 'Variable tags', 'data-mail-builder-variable']);
+        ->assertSee(['Not live', 'Latest draft · v2', 'Welcome v2', 'Sample values', 'Variable tags', 'data-mail-builder-variable'])
+        ->assertDontSee(['Welcome v1', 'Live · v']);
 });
 
-it('shows the live version by default and switches versions in place', function () {
+it('shows what is live and the latest draft when they differ', function () {
     app(TemplateVersions::class)->publish('auth.welcome', 1, $this->v1->content_hash);
 
     viewTemplate()
-        ->assertSee('Welcome v1')
-        ->assertDontSee(['Welcome v2', 'Publish'])
-        ->set('version', 2)
-        ->assertSee(['Welcome v2', 'Publish'])
-        ->assertDontSee('Welcome v1');
+        ->assertSeeInOrder(['Live · v1', 'Welcome v1', 'Latest draft · v2', 'Welcome v2']);
+});
+
+it('shows only what is live when no newer draft exists', function () {
+    app(TemplateVersions::class)->publish('auth.welcome', 2, $this->v2->content_hash);
+
+    viewTemplate()
+        ->assertSee(['Live · v2', 'Welcome v2'])
+        ->assertDontSee(['Latest draft', 'Not live']);
+});
+
+it('previews a version from the history on demand', function () {
+    app(TemplateVersions::class)->publish('auth.welcome', 2, $this->v2->content_hash);
+
+    viewTemplate()
+        ->assertDontSee('Preview of v')
+        ->assertSee(['Preview v1', 'Preview v2'])
+        ->set('version', 1)
+        ->assertSee(['Preview of v1 · Draft', 'Welcome v1', 'Close preview'])
+        ->set('version', null)
+        ->assertDontSee('Preview of v');
 });
 
 it('opens the version named in the query string', function () {
-    viewTemplate(['version' => 1])->assertSee('Welcome v1')->assertDontSee('Welcome v2');
+    viewTemplate(['version' => 1])->assertSee(['Preview of v1', 'Welcome v1']);
 });
 
-it('labels versions live, previously published or draft', function () {
+it('labels versions live, previously published or draft in the history', function () {
     $versions = app(TemplateVersions::class);
-    $v3 = $versions->save('auth.welcome', 'Welcome v3', welcomeHtml())->version;
+    $versions->save('auth.welcome', 'Welcome v3', welcomeHtml());
     $versions->publish('auth.welcome', 1, $this->v1->content_hash);
     $versions->publish('auth.welcome', 2, $this->v2->content_hash);
 
-    viewTemplate()->assertSeeInOrder(['v3 · Draft', 'v2 · Live', 'v1 · Previous']);
+    $html = viewTemplate()->html();
+    $history = substr($html, strpos($html, 'Version history'));
+
+    expect(preg_match_all('/>\s*(Live|Previous|Draft)\s*<\/span>/', $history, $matches))->toBe(3)
+        ->and($matches[1])->toBe(['Draft', 'Live', 'Previous']);
+});
+
+it('offers no way to change a template from the admin', function () {
+    app(TemplateVersions::class)->publish('auth.welcome', 1, $this->v1->content_hash);
+
+    viewTemplate()
+        ->assertOk()
+        ->assertActionDoesNotExist('publish')
+        ->assertActionDoesNotExist('delete')
+        ->assertActionDoesNotExist('edit');
+
+    expect(MailBuilder::published('auth.welcome')->number)->toBe(1)
+        ->and(EmailTemplateResource::hasPage('edit'))->toBeFalse()
+        ->and(EmailTemplateResource::hasPage('create'))->toBeFalse();
 });
 
 it('shows saved times in the display timezone', function () {
@@ -97,49 +126,11 @@ it('shows saved times in the display timezone', function () {
     viewTemplate()->assertSee('Saved Dec 9, 2026 12:35 PM EST');
 });
 
-it('publishes the shown version and rolls back to an older one', function () {
-    $page = viewTemplate();
-
-    publishFromPage($page, $this->v2)->assertHasNoActionErrors();
-    expect(MailBuilder::published('auth.welcome')->number)->toBe(2);
-
-    $page->assertActionHidden(TestAction::make('publish')->arguments(['version' => 2, 'hash' => $this->v2->content_hash]))
-        ->assertActionHasLabel(TestAction::make('publish')->arguments(['version' => 1, 'hash' => $this->v1->content_hash]), 'Roll back to this');
-    publishFromPage($page, $this->v1);
-
-    expect(MailBuilder::published('auth.welcome')->number)->toBe(1);
-});
-
-it('refuses to publish when the hash is not the one shown', function () {
-    publishFromPage(viewTemplate(), $this->v2, str_repeat('0', 64))->assertNotified('Not published');
-
-    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse();
-});
-
-it('keeps publishing behind the publishEmailTemplate gate', function () {
-    $this->actingAs(User::query()->create(['name' => 'Editor', 'email' => 'editor@example.com', 'password' => bcrypt('password')]));
-
-    viewTemplate()
-        ->assertActionHidden(TestAction::make('publish')->arguments(['version' => 2, 'hash' => $this->v2->content_hash]))
-        ->call('mountAction', 'publish', ['version' => 2, 'hash' => $this->v2->content_hash])
-        ->call('callMountedAction');
-
-    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse();
-});
-
-it('denies publishing when the app defines no gate', function () {
-    config()->set('filament-mail-builder.authorization.publish', 'undefinedAbility');
-
-    viewTemplate()->assertActionHidden(TestAction::make('publish')->arguments(['version' => 2, 'hash' => $this->v2->content_hash]));
-
-    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse();
-});
-
 it('sandboxes the preview iframe so email scripts cannot run in the admin', function () {
     $mode = ['subject' => 'Hi', 'html' => '<html><body><script>alert(1)</script></body></html>'];
     $html = view('filament-mail-builder::filament.preview', ['modes' => ['highlighted' => $mode, 'raw' => $mode]])->render();
 
-    expect($html)->toContain('sandbox="allow-same-origin"')
+    expect($html)->toContain('sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"')
         ->and($html)->not->toContain('allow-scripts');
 });
 
@@ -187,24 +178,25 @@ it('previews in the admin without caching a copy of the email', function () {
     expect($previewKeys())->not->toBeEmpty();
 });
 
-it('selects the shown version in the dropdown when a newer draft exists', function () {
-    $versions = app(TemplateVersions::class);
-    $versions->publish('auth.welcome', 1, $this->v1->content_hash);
-    $versions->publish('auth.welcome', 2, $this->v2->content_hash);
-    $versions->save('auth.welcome', 'Welcome v3', welcomeHtml());
-
-    viewTemplate()
-        ->assertSet('version', 2)
-        ->assertSee('Welcome v2')
-        ->assertDontSee('Welcome v3');
-});
-
 it('falls back to the app timezone when display_timezone is not a timezone', function () {
     config()->set('app.timezone', 'UTC');
     config()->set('filament-mail-builder.display_timezone', 'Mars/Olympus_Mons');
     $this->v2->forceFill(['created_at' => '2026-12-09 17:35:00'])->save();
 
     viewTemplate()->assertOk()->assertSee('Saved Dec 9, 2026 5:35 PM UTC');
+});
+
+it('flips the preview with one switch and labels the change note', function () {
+    app(TemplateVersions::class)->save('auth.welcome', 'Welcome v3', welcomeHtml(), 'Tighter intro');
+
+    viewTemplate()
+        ->assertSeeHtml('role="switch"')
+        ->assertDontSeeHtml('aria-pressed')
+        ->assertSee('Note: Tighter intro');
+});
+
+it('measures the preview from the collapsed iframe so its height cannot grow', function () {
+    expect(file_get_contents(__DIR__.'/../../resources/views/filament/preview.blade.php'))->toContain("frame.style.height = '0px';");
 });
 
 it('says so when a template has no versions', function () {
@@ -214,32 +206,6 @@ it('says so when a template has no versions', function () {
         ->assertOk()
         ->assertSee('No versions yet.')
         ->assertDontSee('Sample values');
-});
-
-it('publishes nothing for a version number this template does not have', function () {
-    $other = EmailTemplate::query()->create(['key' => 'auth.other', 'name' => 'Other']);
-    $foreign = $other->versions()->create(['number' => 3, 'subject' => 'Other', 'html' => welcomeHtml(), 'content_hash' => str_repeat('b', 64)]);
-
-    viewTemplate()
-        ->assertActionHidden(TestAction::make('publish')->arguments(['version' => 3, 'hash' => $foreign->content_hash]))
-        ->call('mountAction', 'publish', ['version' => 3, 'hash' => $foreign->content_hash])
-        ->call('callMountedAction');
-
-    expect(MailBuilder::isPublished('auth.welcome'))->toBeFalse()
-        ->and($other->refresh()->published_version_id)->toBeNull();
-});
-
-it('does not republish the live version', function () {
-    app(TemplateVersions::class)->publish('auth.welcome', 2, $this->v2->content_hash);
-    $publishedAt = $this->v2->refresh()->published_at;
-    $this->travel(5)->minutes();
-
-    viewTemplate()
-        ->call('mountAction', 'publish', ['version' => 2, 'hash' => $this->v2->content_hash])
-        ->call('callMountedAction')
-        ->assertNotNotified('v2 is live');
-
-    expect($this->v2->refresh()->published_at->equalTo($publishedAt))->toBeTrue();
 });
 
 it('loads the versions once per render', function () {

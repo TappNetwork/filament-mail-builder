@@ -10,25 +10,19 @@ use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
+use Tapp\FilamentMailBuilder\Mcp\Tools\Concerns\RequiresPublishAbility;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 
 #[IsIdempotent]
 #[Description('Make a saved version the one recipients get. Requires the content_hash of the preview the user approved, and fails if the version has different content. Publishing an older version rolls back.')]
 class PublishTemplateTool extends Tool
 {
+    use RequiresPublishAbility;
+
     public function handle(Request $request, TemplateVersions $versions): Response|ResponseFactory
     {
-        $ability = (string) config('filament-mail-builder.mcp.publish_ability', 'mail-builder:publish');
-        $user = $request->user();
-        $token = $user !== null && method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
-
-        if ($token === null) {
-            return Response::error("Publishing needs a Sanctum token that carries the {$ability} ability.");
-        }
-
-        // Not tokenCan(): a wildcard token must not publish by accident.
-        if (! in_array($ability, (array) ($token->abilities ?? []), true)) {
-            return Response::error("This token cannot publish. It needs the {$ability} ability.");
+        if ($denied = $this->publishAbilityError($request, 'publish', 'Publishing')) {
+            return $denied;
         }
 
         $key = (string) $request->get('key');

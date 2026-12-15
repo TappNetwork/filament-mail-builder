@@ -2,10 +2,13 @@
 
 namespace Tapp\FilamentMailBuilder;
 
+use Filament\Support\Assets\Js;
+use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Support\Facades\File;
 use Laravel\Mcp\Facades\Mcp;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Tapp\FilamentMailBuilder\Filament\VariablesRichContentPlugin;
 use Tapp\FilamentMailBuilder\Mcp\MailBuilderServer;
 use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
@@ -38,6 +41,10 @@ class FilamentMailBuilderServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->ensureAiRoutesExist();
+
+        FilamentAsset::register([
+            Js::make(VariablesRichContentPlugin::ASSET, __DIR__.'/../resources/js/draggable-merge-tag.js')->loadedOnRequest(),
+        ], VariablesRichContentPlugin::PACKAGE);
 
         if (config('filament-mail-builder.mcp.register_local', true)) {
             Mcp::local(

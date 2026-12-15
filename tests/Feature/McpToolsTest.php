@@ -3,19 +3,25 @@
 use Illuminate\Support\Facades\Http;
 use Tapp\FilamentMailBuilder\Facades\MailBuilder;
 use Tapp\FilamentMailBuilder\Mcp\MailBuilderServer;
+use Tapp\FilamentMailBuilder\Mcp\Tools\DeleteTemplateTool;
 use Tapp\FilamentMailBuilder\Mcp\Tools\GetGuideTool;
 use Tapp\FilamentMailBuilder\Mcp\Tools\GetTemplateTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\GetThemeTool;
 use Tapp\FilamentMailBuilder\Mcp\Tools\PreviewTemplateTool;
 use Tapp\FilamentMailBuilder\Mcp\Tools\PublishTemplateTool;
 use Tapp\FilamentMailBuilder\Mcp\Tools\SaveTemplateTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\SaveThemeTool;
+use Tapp\FilamentMailBuilder\Mcp\Tools\UnpublishTemplateTool;
 use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 use Tapp\FilamentMailBuilder\Templates\TemplateVersions;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\TokenUser;
 use Tapp\FilamentMailBuilder\Tests\Fixtures\User;
 
-it('registers exactly the five mcp-first tools', function () {
+it('registers exactly the nine mcp-first tools', function () {
     MailBuilderServer::tools()
-        ->assertRegistered([GetGuideTool::class, GetTemplateTool::class, SaveTemplateTool::class, PreviewTemplateTool::class, PublishTemplateTool::class]);
+        ->assertRegistered([GetGuideTool::class, GetTemplateTool::class, SaveTemplateTool::class, PreviewTemplateTool::class, PublishTemplateTool::class, UnpublishTemplateTool::class, DeleteTemplateTool::class, GetThemeTool::class, SaveThemeTool::class]);
+
+    expect((new ReflectionClass(MailBuilderServer::class))->getDefaultProperties()['tools'])->toHaveCount(9);
 });
 
 it('guides agents with the rules, variables per key and the required footer', function () {

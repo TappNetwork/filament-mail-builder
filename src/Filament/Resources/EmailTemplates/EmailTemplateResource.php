@@ -10,6 +10,8 @@ use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\TextSize;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
+use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\EditEmailTemplateText;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ListEmailTemplates;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Pages\ViewEmailTemplate;
 use Tapp\FilamentMailBuilder\Filament\Resources\EmailTemplates\Tables\EmailTemplatesTable;
@@ -18,7 +20,8 @@ use Tapp\FilamentMailBuilder\Templates\TemplateRegistry;
 use UnitEnum;
 
 /**
- * Read-only: agents design templates over MCP. Admins review versions, publish and roll back here.
+ * Agents design templates over MCP. People review versions here, edit text into a new draft, and publish a draft when
+ * the app's gate allows it.
  */
 class EmailTemplateResource extends Resource
 {
@@ -29,6 +32,22 @@ class EmailTemplateResource extends Resource
     protected static ?string $recordTitleAttribute = 'name';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedEnvelope;
+
+    /** Null gate: every panel user may edit text. */
+    public static function canEditText(): bool
+    {
+        $gate = config('filament-mail-builder.authorization.edit');
+
+        return ! is_string($gate) || $gate === '' || Gate::allows($gate);
+    }
+
+    /** Null gate: nobody publishes from the admin, so an app opts in to letting people reach recipients. */
+    public static function canPublishFromAdmin(): bool
+    {
+        $gate = config('filament-mail-builder.authorization.publish');
+
+        return is_string($gate) && $gate !== '' && Gate::allows($gate);
+    }
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
@@ -101,6 +120,7 @@ class EmailTemplateResource extends Resource
         return [
             'index' => ListEmailTemplates::route('/'),
             'view' => ViewEmailTemplate::route('/{record}'),
+            'edit-text' => EditEmailTemplateText::route('/{record}/edit-text'),
         ];
     }
 }

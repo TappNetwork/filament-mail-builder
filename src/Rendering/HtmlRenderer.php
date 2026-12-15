@@ -3,23 +3,28 @@
 namespace Tapp\FilamentMailBuilder\Rendering;
 
 use Tapp\FilamentMailBuilder\Preview\PreviewVariables;
+use Tapp\FilamentMailBuilder\Support\ThemeRepository;
 
 /**
- * Turns a saved or draft template into what a recipient gets. The HTML is sent as written,
- * so the only change between preview and send is the variable values.
+ * Turns a saved or draft template into what a recipient gets. Theme tags are filled from the current brand theme on
+ * every render, then variables from the app's data, so the only change between preview and send is the variable values.
  */
 class HtmlRenderer
 {
     public function __construct(
         protected VariableInterpolator $interpolator = new VariableInterpolator,
-    ) {}
+        protected ?ThemeRepository $themes = null,
+        protected ThemeTags $themeTags = new ThemeTags,
+    ) {
+        $this->themes ??= app(ThemeRepository::class);
+    }
 
     /**
      * @param  array<string, mixed>  $data
      */
     public function render(string $subject, string $html, array $data): RenderedEmail
     {
-        $html = $this->neutralizeUrls($this->interpolator->interpolate($html, $data, escape: true));
+        $html = $this->neutralizeUrls($this->interpolator->interpolate($this->withTheme($html), $data, escape: true));
 
         return new RenderedEmail(
             subject: $this->interpolator->interpolate($subject, $data, escape: false),
@@ -36,6 +41,7 @@ class HtmlRenderer
      */
     public function preview(string $subject, string $html, array $data, PreviewVariables $variables): RenderedEmail
     {
+        $html = $this->withTheme($html);
         $shown = $this->neutralizeUrls($this->interpolator->highlight($html, $data, $variables));
         $unmarked = $variables === PreviewVariables::Raw ? $html : $this->neutralizeUrls($this->interpolator->interpolate($html, $data, escape: true));
 
@@ -44,6 +50,14 @@ class HtmlRenderer
             html: $shown,
             text: $this->plainText($unmarked),
         );
+    }
+
+    /**
+     * Theme tags are filled before variables, so app data can never expand into a theme tag.
+     */
+    protected function withTheme(string $html): string
+    {
+        return $this->themeTags->apply($html, $this->themes->resolved());
     }
 
     /**

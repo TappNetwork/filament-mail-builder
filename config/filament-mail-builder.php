@@ -47,8 +47,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | Fallbacks when no brand theme has been saved on the Brand theme page.
-    | get-guide-tool hands these to agents. A non-empty footer_html is the
-    | required footer: the linter rejects HTML that does not contain its text.
+    | get-guide-tool hands these to agents. Templates refer to them with theme
+    | tags such as {{ theme.button_background }} and {{ theme.footer }}, filled
+    | from the current theme on every send and preview. A non-empty footer_html
+    | must reach every email through {{ theme.footer }}.
     |
     */
     'theme' => [
@@ -117,8 +119,8 @@ return [
     'mcp' => [
         'local_name' => 'mail-builder',
         'register_local' => true,
-        // publish-template needs a Sanctum token that carries exactly this ability. A wildcard token or
-        // one that only has the tool-name ability cannot publish.
+        // publish-template and unpublish-template need a Sanctum token that carries exactly this ability.
+        // A wildcard token or one that only has the tool-name ability cannot change what recipients get.
         'publish_ability' => 'mail-builder:publish',
     ],
 
@@ -127,14 +129,17 @@ return [
     | Authorization
     |--------------------------------------------------------------------------
     |
-    | The Filament publish and roll back actions check this gate for the signed
-    | in user, with the EmailTemplate as the argument. Define it in the app,
-    | for example Gate::define('publishEmailTemplate', fn (User $user) => ...).
-    | Without a gate by that name, nobody can publish from the admin.
+    | Name a gate here to limit who can open the Brand theme page, for example
+    | Gate::define('manageMailBuilderTheme', fn (User $user) => $user->isAdmin()).
+    | Null leaves it open to every user who can reach the panel.
     |
     */
     'authorization' => [
-        'publish' => 'publishEmailTemplate',
+        'theme' => null,
+        // Gate for editing template text in the admin (saves a draft). Null lets every panel user edit.
+        'edit' => null,
+        // Gate for publishing a draft from the admin. Null hides the publish button; agents still publish over MCP.
+        'publish' => null,
     ],
 
 ];

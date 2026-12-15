@@ -7,10 +7,12 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 use Workbench\Database\Factories\UserFactory;
 
 class User extends Authenticatable implements FilamentUser
 {
+    use HasApiTokens;
     use HasFactory;
     use Notifiable;
 

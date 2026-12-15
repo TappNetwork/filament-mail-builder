@@ -3,6 +3,7 @@
 namespace Tapp\FilamentMailBuilder\Mcp\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\QueryException;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -31,6 +32,10 @@ class SaveTemplateTool extends Tool
             return Response::error("Not saved. Fix these lint errors:\n- ".implode("\n- ", $exception->result->errors));
         } catch (InvalidArgumentException $exception) {
             return Response::error($exception->getMessage());
+        } catch (QueryException $exception) {
+            report($exception);
+
+            return Response::error('Not saved. The database refused the write, so save again.');
         }
 
         return Response::structured([

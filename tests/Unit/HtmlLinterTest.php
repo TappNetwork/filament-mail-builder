@@ -16,7 +16,7 @@ function withBody(string $markup): string
 }
 
 it('passes a well-formed email', function () {
-    $result = lintWelcome(welcomeHtml());
+    $result = lintWelcome(themedWelcomeHtml());
 
     expect($result->errors)->toBe([])
         ->and($result->warnings)->toBe([]);
@@ -71,14 +71,57 @@ it('rejects html over the size limit', function () {
     expect(implode("\n", lintWelcome(welcomeHtml())->errors))->toContain('Gmail clips');
 });
 
-it('requires the theme footer text when one is set', function () {
+it('needs the footer tag, or the typed footer text, when the theme has a footer', function () {
     app(ThemeRepository::class)->replace(['footer_html' => '<p>Sent by <strong>Acme Health</strong>.</p>']);
 
-    expect(lintWelcome(welcomeHtml())->passes())->toBeTrue();
+    $themed = lintWelcome(themedWelcomeHtml());
+    expect($themed->passes())->toBeTrue()
+        ->and($themed->warnings)->toBe([]);
 
-    $withoutFooter = str_replace('Sent by Acme Health.', 'Bye.', welcomeHtml());
+    $legacy = lintWelcome(welcomeHtml());
+    expect($legacy->passes())->toBeTrue()
+        ->and(implode("\n", $legacy->warnings))->toContain('The footer text is typed into this email, so a footer change will not reach it');
 
-    expect(lintWelcome($withoutFooter)->errors)->toContain('The required brand footer is missing. Copy required_footer_html from get-guide into the email.');
+    $neither = str_replace('Sent by Acme Health.', 'Bye.', welcomeHtml());
+    expect(lintWelcome($neither)->errors)->toContain('The brand footer is missing. Put {{ theme.footer }} where the footer goes. The app fills it from the brand theme, so footer changes reach live mail.');
+});
+
+it('warns when the footer is both typed and tagged', function () {
+    app(ThemeRepository::class)->replace(['footer_html' => '<p>Sent by Acme Health.</p>']);
+
+    $both = str_replace('Open your account</a>', 'Open your account</a> Sent by Acme Health.', themedWelcomeHtml());
+
+    expect(lintWelcome($both)->warnings)->toContain('The footer text appears here as well as in {{ theme.footer }}, so recipients would see it twice. Remove the typed copy.');
+});
+
+it('warns about a theme color typed into the HTML', function () {
+    app(ThemeRepository::class)->replace(['button_background' => '#0f766e']);
+
+    $result = lintWelcome(str_replace('{{ theme.button_background }}', '#0f766e', themedWelcomeHtml()));
+
+    expect($result->passes())->toBeTrue()
+        ->and(implode("\n", $result->warnings))->toContain('The color #0f766e is written into the HTML and matches theme.button_background');
+});
+
+it('accepts theme tags and rejects misuse of them', function (string $html, string $error) {
+    $result = lintWelcome($html);
+
+    expect($result->passes())->toBeFalse()
+        ->and(implode("\n", $result->errors))->toContain($error);
+})->with([
+    'unknown tag' => [fn () => str_replace('{{ theme.text_color }}', '{{ theme.nope }}', themedWelcomeHtml()), '{{ theme.nope }} is not a theme tag'],
+    'footer_html is not a tag' => [fn () => str_replace('{{ theme.footer }}', '{{ theme.footer_html }}', themedWelcomeHtml()), '{{ theme.footer_html }} is not a theme tag'],
+    'logo url is not a tag' => [fn () => str_replace('{{ theme.logo }}', '<img src="{{ theme.logo_url }}" alt="" width="10">', themedWelcomeHtml()), '{{ theme.logo_url }} is not a theme tag'],
+    'block tag in an attribute' => [fn () => str_replace('alt=""', '', str_replace('<a href', '<a title="{{ theme.footer }}" href', themedWelcomeHtml())), 'expand to markup, so they go in the body, not inside a tag'],
+    'block tag in title' => [fn () => str_replace('<title>Welcome', '<title>{{ theme.logo }} Welcome', themedWelcomeHtml()), 'cannot go in <style> or <title>'],
+    'tag in an unquoted attribute' => [fn () => str_replace('<a href', '<a data-x={{ theme.text_color }} href', themedWelcomeHtml()), 'unquoted attribute'],
+    'malformed tag' => [fn () => str_replace('{{ theme.text_color }}', '{{ theme.text_color }', themedWelcomeHtml()), 'is not part of a valid variable tag'],
+]);
+
+it('rejects a theme tag in the subject', function () {
+    $result = lintWelcome(themedWelcomeHtml(), 'Welcome {{ theme.text_color }}');
+
+    expect($result->errors)->toContain('Theme tags only work in the HTML, not the subject.');
 });
 
 it('warns about markup that renders badly but still passes', function () {
